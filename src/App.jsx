@@ -11,9 +11,12 @@ import { LoginPage, RegisterPage } from './pages/auth/AuthPages'
 import {
   AccountPage,
   CartPage,
-  HomePage,
+  MallShopPage,
+  MallsPage,
+  ModeSelectPage,
   NotificationsPage,
   RestaurantMenuPage,
+  RestaurantsPage,
   SupportPage,
   TrackPage,
 } from './pages/customer/CustomerPages'
@@ -76,8 +79,11 @@ export default function App() {
 
       <Route element={<Protected />}>
         <Route path="/app" element={<CustomerLayout />}>
-          <Route index element={<HomePage />} />
+          <Route index element={<ModeSelectPage />} />
+          <Route path="restaurants" element={<RestaurantsPage />} />
           <Route path="restaurant/:id" element={<RestaurantMenuPage />} />
+          <Route path="malls" element={<MallsPage />} />
+          <Route path="mall/:id" element={<MallShopPage />} />
           <Route path="cart" element={<CartPage />} />
           <Route path="track" element={<TrackPage />} />
           <Route path="account" element={<AccountPage />} />

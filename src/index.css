@@ -2,6 +2,10 @@
   --orange: #f07a1a;
   --orange-dark: #e06a0a;
   --orange-soft: #fff3e8;
+  --accent: #f07a1a;
+  --accent-dark: #e06a0a;
+  --accent-soft: #fff3e8;
+  --accent-2: #f5a524;
   --navy: #0b1b2b;
   --navy-2: #12263a;
   --text: #1f2937;
@@ -17,6 +21,18 @@
   font-family: 'Cairo', sans-serif;
   color: var(--text);
   background: var(--bg);
+}
+
+/* ثيم المولات — أخضر مزرق بدل البرتقالي */
+.theme-malls {
+  --orange: #0d9488;
+  --orange-dark: #0f766e;
+  --orange-soft: #ccfbf1;
+  --accent: #0d9488;
+  --accent-dark: #0f766e;
+  --accent-soft: #ccfbf1;
+  --accent-2: #14b8a6;
+  --bg: #f0fdfa;
 }
 
 * {
@@ -54,6 +70,8 @@ button {
 }
 
 .app-shell {
+  /* يثبت القائمة يمين الشاشة حتى مع RTL */
+  direction: ltr;
   display: grid;
   grid-template-columns: 1fr 240px;
   min-height: 100vh;
@@ -65,9 +83,15 @@ button {
   grid-template-columns: 1fr 260px;
 }
 
+.app-shell .main,
+.app-shell .sidebar {
+  direction: rtl;
+}
+
 .sidebar {
   background: #fff;
-  border-left: 1px solid var(--border);
+  border-left: none;
+  border-right: 1px solid var(--border);
   padding: 20px 14px;
   display: flex;
   flex-direction: column;
@@ -75,6 +99,11 @@ button {
   position: sticky;
   top: 0;
   height: 100vh;
+  order: 2;
+}
+
+.app-shell .main {
+  order: 1;
 }
 
 .logo {
@@ -97,11 +126,25 @@ button {
 .nav-item {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 10px;
   padding: 12px 14px;
   border-radius: 12px;
   color: var(--muted);
   transition: 0.15s ease;
+  width: 100%;
+  text-align: right;
+}
+
+.nav-item .nav-icon {
+  width: 22px;
+  text-align: center;
+  font-size: 16px;
+  flex-shrink: 0;
+}
+
+.nav-item .nav-label {
+  flex: 1;
 }
 
 .nav-item:hover,
@@ -633,6 +676,138 @@ button {
   text-align: center;
 }
 
+.mode-pick {
+  min-height: calc(100vh - 100px);
+  display: grid;
+  place-items: center;
+  padding: 20px 0 40px;
+}
+
+.mode-pick-inner {
+  width: min(820px, 100%);
+  text-align: center;
+}
+
+.mode-pick-inner h1 {
+  margin: 0 0 8px;
+  font-size: 32px;
+}
+
+.mode-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  margin-top: 28px;
+}
+
+.mode-card {
+  display: block;
+  padding: 28px 20px;
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  background: #fff;
+  box-shadow: var(--shadow);
+  transition: 0.2s ease;
+  text-align: center;
+}
+
+.mode-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 16px 32px rgba(15, 23, 42, 0.1);
+}
+
+.mode-card .mode-emoji {
+  font-size: 48px;
+  display: block;
+  margin-bottom: 12px;
+}
+
+.mode-card h2 {
+  margin: 0 0 8px;
+  font-size: 24px;
+}
+
+.mode-card.restaurants {
+  border-color: #fdba74;
+}
+
+.mode-card.restaurants:hover {
+  border-color: #f07a1a;
+  background: #fff7ed;
+}
+
+.mode-card.malls {
+  border-color: #99f6e4;
+}
+
+.mode-card.malls:hover {
+  border-color: #0d9488;
+  background: #f0fdfa;
+}
+
+.mode-card.malls h2 {
+  color: #0f766e;
+}
+
+.mode-card.restaurants h2 {
+  color: #c2410c;
+}
+
+.search-bar-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  margin: 14px 0 18px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+}
+
+.search-bar-card input {
+  border: none;
+  outline: none;
+  width: 100%;
+  background: transparent;
+}
+
+.section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.back-link {
+  color: var(--orange);
+  font-weight: 700;
+}
+
+.teal-hero {
+  background: linear-gradient(120deg, #0d9488, #14b8a6);
+  color: #fff;
+  border-radius: 18px;
+  padding: 28px;
+  margin-bottom: 16px;
+}
+
+.teal-hero h1 {
+  margin: 4px 0 8px;
+  font-size: 32px;
+}
+
+.theme-malls .promo {
+  background: #0d9488;
+}
+
+.theme-malls .badge-orange {
+  background: #ccfbf1;
+  color: #0f766e;
+}
+
 @media (max-width: 960px) {
   .auth-page {
     grid-template-columns: 1fr;
@@ -656,8 +831,17 @@ button {
   .sidebar {
     position: static;
     height: auto;
-    border-left: none;
+    border-right: none;
     border-bottom: 1px solid var(--border);
+    order: 0;
+  }
+
+  .app-shell .main {
+    order: 0;
+  }
+
+  .mode-grid {
+    grid-template-columns: 1fr;
   }
 }
 

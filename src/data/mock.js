@@ -308,6 +308,141 @@ export const SUBSCRIPTIONS = [
   },
 ]
 
+export const MALL_CATEGORIES = [
+  { id: 'all', name: 'الكل' },
+  { id: 'fashion', name: 'أزياء' },
+  { id: 'electronics', name: 'إلكترونيات' },
+  { id: 'beauty', name: 'تجميل' },
+  { id: 'home', name: 'منزل' },
+  { id: 'kids', name: 'أطفال' },
+  { id: 'sports', name: 'رياضة' },
+]
+
+export const MALL_SHOP_CATEGORIES = [
+  { id: 'fashion', name: 'أزياء' },
+  { id: 'accessories', name: 'إكسسوارات' },
+  { id: 'offers', name: 'عروض' },
+  { id: 'new', name: 'وصل حديثاً' },
+]
+
+export const MALLS = [
+  {
+    id: 'mall1',
+    name: 'مول النخيل',
+    category: 'أزياء',
+    categoryId: 'fashion',
+    rating: 4.7,
+    time: '40-60 دقيقة',
+    fee: 15,
+    minOrder: 80,
+    badge: 'خصم 15%',
+    image:
+      'https://images.unsplash.com/photo-1519567241046-7f570eee3ce6?w=800&q=80',
+  },
+  {
+    id: 'mall2',
+    name: 'سيتي مول',
+    category: 'إلكترونيات',
+    categoryId: 'electronics',
+    rating: 4.5,
+    time: '45-70 دقيقة',
+    fee: 18,
+    minOrder: 100,
+    badge: null,
+    image:
+      'https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=800&q=80',
+  },
+  {
+    id: 'mall3',
+    name: 'غاليريا مول',
+    category: 'تجميل',
+    categoryId: 'beauty',
+    rating: 4.8,
+    time: '35-55 دقيقة',
+    fee: 12,
+    minOrder: 60,
+    badge: 'توصيل مجاني',
+    image:
+      'https://images.unsplash.com/photo-1567401893414-76b7b1f5a7a5?w=800&q=80',
+  },
+  {
+    id: 'mall4',
+    name: 'هوم سنتر مول',
+    category: 'منزل',
+    categoryId: 'home',
+    rating: 4.4,
+    time: '50-75 دقيقة',
+    fee: 20,
+    minOrder: 120,
+    badge: null,
+    image:
+      'https://images.unsplash.com/photo-1555529902-526107db7172?w=800&q=80',
+  },
+]
+
+export const MALL_ITEMS = [
+  {
+    id: 'mi1',
+    mallId: 'mall1',
+    categoryId: 'fashion',
+    name: 'قميص كاجوال',
+    description: 'قميص قطني أنيق بقصة عصرية',
+    price: 129,
+    image:
+      'https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?w=400&q=80',
+  },
+  {
+    id: 'mi2',
+    mallId: 'mall1',
+    categoryId: 'fashion',
+    name: 'حذاء رياضي',
+    description: 'مريح وخفيف للاستخدام اليومي',
+    price: 249,
+    image:
+      'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=400&q=80',
+  },
+  {
+    id: 'mi3',
+    mallId: 'mall1',
+    categoryId: 'accessories',
+    name: 'حقيبة يد',
+    description: 'حقيبة جلدية عملية وأنيقة',
+    price: 189,
+    image:
+      'https://images.unsplash.com/photo-1548036328-c9fa89d128fa?w=400&q=80',
+  },
+  {
+    id: 'mi4',
+    mallId: 'mall1',
+    categoryId: 'offers',
+    name: 'باك تيشيرت 2x1',
+    description: 'عرض خاص على تيشيرتات متنوعة',
+    price: 99,
+    image:
+      'https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?w=400&q=80',
+  },
+  {
+    id: 'mi5',
+    mallId: 'mall2',
+    categoryId: 'fashion',
+    name: 'سماعات لاسلكية',
+    description: 'صوت نقي وعمر بطارية طويل',
+    price: 320,
+    image:
+      'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=400&q=80',
+  },
+  {
+    id: 'mi6',
+    mallId: 'mall3',
+    categoryId: 'fashion',
+    name: 'عطر فاخر',
+    description: 'عبوة 100 مل برائحة منعشة',
+    price: 275,
+    image:
+      'https://images.unsplash.com/photo-1541643600914-78b084683601?w=400&q=80',
+  },
+]
+
 export const ROLES = {
   customer: { label: 'عميل', path: '/app' },
   restaurant: { label: 'مطعم', path: '/restaurant' },

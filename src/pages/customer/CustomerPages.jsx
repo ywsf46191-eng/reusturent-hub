@@ -3,6 +3,10 @@ import { Link, useParams } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import {
   CATEGORIES,
+  MALL_CATEGORIES,
+  MALL_ITEMS,
+  MALL_SHOP_CATEGORIES,
+  MALLS,
   MENU_CATEGORIES,
   MENU_ITEMS,
   NOTIFICATIONS,
@@ -11,40 +15,86 @@ import {
 } from '../../data/mock'
 import { EmptyState, StatusBadge } from '../../components/ui'
 
-export function HomePage() {
-  const [category, setCategory] = useState('all')
-  const [query, setQuery] = useState('')
+export function ModeSelectPage() {
   const { user } = useAuth()
 
+  return (
+    <div className="mode-pick">
+      <div className="mode-pick-inner">
+        <h1>مرحبا، {user?.name?.split(' ')[0] || 'أحمد'} 👋</h1>
+        <p className="muted">اختر نوع التصفح للمتابعة</p>
+        <div className="mode-grid">
+          <Link to="/app/restaurants" className="mode-card restaurants">
+            <span className="mode-emoji">🍽️</span>
+            <h2>مطاعم</h2>
+            <p className="muted">تصفح المطاعم والوجبات مع توصيل سريع</p>
+          </Link>
+          <Link to="/app/malls" className="mode-card malls">
+            <span className="mode-emoji">🏬</span>
+            <h2>مولات</h2>
+            <p className="muted">تسوق من المولات والمتاجر بأسعار مميزة</p>
+          </Link>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function PlaceListing({
+  title,
+  subtitle,
+  items,
+  categories,
+  searchPlaceholder,
+  linkPrefix,
+  heroClass = 'orange-hero',
+  resultsLabel,
+  promo,
+}) {
+  const [category, setCategory] = useState('all')
+  const [query, setQuery] = useState('')
+
   const list = useMemo(() => {
-    return RESTAURANTS.filter((r) => {
+    return items.filter((r) => {
       const byCat = category === 'all' || r.categoryId === category
       const byQuery =
-        !query ||
-        r.name.includes(query) ||
-        r.category.includes(query)
+        !query.trim() ||
+        r.name.includes(query.trim()) ||
+        r.category.includes(query.trim())
       return byCat && byQuery
     })
-  }, [category, query])
+  }, [items, category, query])
 
   return (
     <div>
-      <div className="orange-hero">
-        <div>مرحبا، {user?.name?.split(' ')[0] || 'أحمد'} 👋</div>
-        <h1>ماذا تشتهي اليوم؟</h1>
-        <p>توصيل سريع لأفضل المطاعم والمحلات</p>
-        <div className="search">
-          <span>🔍</span>
-          <input
-            placeholder="ابحث عن مطعم أو صنف..."
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </div>
+      <div className="section-head">
+        <Link to="/app" className="back-link">
+          ← العودة للاختيار
+        </Link>
+      </div>
+
+      <div className={heroClass}>
+        <div>{subtitle}</div>
+        <h1>{title}</h1>
+        <p>{resultsLabel}</p>
+      </div>
+
+      <div className="search-bar-card">
+        <span>🔍</span>
+        <input
+          placeholder={searchPlaceholder}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        {query && (
+          <button className="btn btn-ghost" type="button" onClick={() => setQuery('')}>
+            مسح
+          </button>
+        )}
       </div>
 
       <div className="tabs">
-        {CATEGORIES.map((c) => (
+        {categories.map((c) => (
           <button
             key={c.id}
             className={`tab${category === c.id ? ' active' : ''}`}
@@ -55,10 +105,12 @@ export function HomePage() {
         ))}
       </div>
 
-      <div className="promo">عرض اليوم: توصيل مجاني على أول 3 طلبات 🚀</div>
+      {promo && <div className="promo">{promo}</div>}
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12 }}>
-        <strong>{list.length} نتيجة — جميع المطاعم والمحلات</strong>
+      <div className="section-head">
+        <strong>
+          {list.length} نتيجة — {query ? `نتائج البحث عن «${query}»` : 'القائمة الكاملة'}
+        </strong>
         <div className="tabs" style={{ margin: 0 }}>
           <button className="tab active">الأعلى تقييماً</button>
           <button className="tab">أقل رسوم</button>
@@ -66,25 +118,67 @@ export function HomePage() {
         </div>
       </div>
 
-      <div className="restaurant-grid">
-        {list.map((r) => (
-          <Link key={r.id} to={`/app/restaurant/${r.id}`} className="card restaurant-card">
-            <img src={r.image} alt={r.name} />
-            <div className="body">
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <strong>{r.name}</strong>
-                {r.badge && <span className="badge badge-orange">{r.badge}</span>}
+      {list.length === 0 ? (
+        <EmptyState text="لا توجد نتائج مطابقة لبحثك" />
+      ) : (
+        <div className="restaurant-grid">
+          {list.map((r) => (
+            <Link
+              key={r.id}
+              to={`${linkPrefix}/${r.id}`}
+              className="card restaurant-card"
+            >
+              <img src={r.image} alt={r.name} />
+              <div className="body">
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <strong>{r.name}</strong>
+                  {r.badge && <span className="badge badge-orange">{r.badge}</span>}
+                </div>
+                <div className="muted">{r.category}</div>
+                <div style={{ marginTop: 8 }}>
+                  ⭐ {r.rating} · ⏱ {r.time} · {r.fee} شيكل
+                </div>
+                <div className="muted">أدنى طلب: {r.minOrder} شيكل</div>
               </div>
-              <div className="muted">{r.category}</div>
-              <div style={{ marginTop: 8 }}>
-                ⭐ {r.rating} · ⏱ {r.time} · {r.fee} شيكل
-              </div>
-              <div className="muted">أدنى طلب: {r.minOrder} شيكل</div>
-            </div>
-          </Link>
-        ))}
-      </div>
+            </Link>
+          ))}
+        </div>
+      )}
     </div>
+  )
+}
+
+export function RestaurantsPage() {
+  const { user } = useAuth()
+  return (
+    <PlaceListing
+      title="ماذا تشتهي اليوم؟"
+      subtitle={`مرحبا، ${user?.name?.split(' ')[0] || 'أحمد'} 👋`}
+      items={RESTAURANTS}
+      categories={CATEGORIES}
+      searchPlaceholder="ابحث عن مطعم موجود..."
+      linkPrefix="/app/restaurant"
+      heroClass="orange-hero"
+      resultsLabel="تصفح المطاعم المتاحة وابحث بالاسم"
+      promo="عرض اليوم: توصيل مجاني على أول 3 طلبات 🚀"
+    />
+  )
+}
+
+export function MallsPage() {
+  const { user } = useAuth()
+  return (
+    <PlaceListing
+      title="تسوق من أفضل المولات"
+      subtitle={`مرحبا، ${user?.name?.split(' ')[0] || 'أحمد'} 👋`}
+      items={MALLS}
+      categories={MALL_CATEGORIES}
+      searchPlaceholder="ابحث عن مول موجود..."
+      linkPrefix="/app/mall"
+      heroClass="teal-hero"
+      resultsLabel="تصفح المولات والمتاجر وابحث بالاسم"
+      promo="عرض المولات: خصم على أول طلب تسوق هذا الأسبوع 🛍️"
+    />
   )
 }
 
@@ -100,7 +194,19 @@ export function RestaurantMenuPage() {
 
   return (
     <div>
-      <div className="hero-banner" style={{ backgroundImage: `url(${restaurant.image})` }} />
+      <div className="section-head">
+        <Link to="/app/restaurants" className="back-link">
+          ← رجوع للمطاعم
+        </Link>
+      </div>
+      <div
+        className="hero-banner"
+        style={{
+          backgroundImage: `url(${restaurant.image})`,
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
+        }}
+      />
       <h2 style={{ marginTop: 0 }}>{restaurant.name}</h2>
       <div className="tabs">
         {MENU_CATEGORIES.map((c) => (
@@ -140,11 +246,73 @@ export function RestaurantMenuPage() {
   )
 }
 
+export function MallShopPage() {
+  const { id } = useParams()
+  const mall = MALLS.find((m) => m.id === id) || MALLS[0]
+  const [cat, setCat] = useState(MALL_SHOP_CATEGORIES[0].id)
+  const { addToCart } = useAuth()
+
+  const items = MALL_ITEMS.filter((m) => m.mallId === mall.id && m.categoryId === cat)
+
+  return (
+    <div>
+      <div className="section-head">
+        <Link to="/app/malls" className="back-link">
+          ← رجوع للمولات
+        </Link>
+      </div>
+      <div
+        className="hero-banner"
+        style={{
+          backgroundImage: `url(${mall.image})`,
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
+        }}
+      />
+      <h2 style={{ marginTop: 0 }}>{mall.name}</h2>
+      <div className="tabs">
+        {MALL_SHOP_CATEGORIES.map((c) => (
+          <button
+            key={c.id}
+            className={`tab${cat === c.id ? ' active' : ''}`}
+            onClick={() => setCat(c.id)}
+          >
+            {c.name}
+          </button>
+        ))}
+      </div>
+
+      <div className="list">
+        {items.map((item) => (
+          <div key={item.id} className="card menu-row">
+            <button className="add-btn" onClick={() => addToCart(item)} title="إضافة">
+              +
+            </button>
+            <div>
+              <strong>{item.name}</strong>
+              <div className="muted">{item.description}</div>
+              <div style={{ color: 'var(--orange)', fontWeight: 800, marginTop: 6 }}>
+                {item.price} شيكل
+              </div>
+            </div>
+            {item.image ? (
+              <img src={item.image} alt={item.name} />
+            ) : (
+              <div className="menu-thumb" />
+            )}
+          </div>
+        ))}
+        {items.length === 0 && <EmptyState text="لا توجد منتجات في هذا التصنيف" />}
+      </div>
+    </div>
+  )
+}
+
 export function CartPage() {
   const { cart, updateQty, cartTotal, clearCart } = useAuth()
 
   if (cart.length === 0) {
-    return <EmptyState text="سلتك فارغة — تصفح المطاعم وأضف أصنافاً" />
+    return <EmptyState text="سلتك فارغة — تصفح المطاعم أو المولات وأضف أصنافاً" />
   }
 
   return (
@@ -170,7 +338,16 @@ export function CartPage() {
           </div>
         ))}
       </div>
-      <div className="card" style={{ marginTop: 16, padding: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div
+        className="card"
+        style={{
+          marginTop: 16,
+          padding: 16,
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+        }}
+      >
         <div>
           <div className="muted">الإجمالي</div>
           <strong style={{ fontSize: 24, color: 'var(--orange)' }}>{cartTotal} شيكل</strong>
@@ -272,7 +449,16 @@ export function AccountPage() {
       {tab === 'orders' && (
         <div className="list">
           {ORDERS.map((o) => (
-            <div key={o.id} className="card" style={{ padding: 14, display: 'flex', justifyContent: 'space-between', gap: 12 }}>
+            <div
+              key={o.id}
+              className="card"
+              style={{
+                padding: 14,
+                display: 'flex',
+                justifyContent: 'space-between',
+                gap: 12,
+              }}
+            >
               <div>
                 <strong>{o.restaurant}</strong>
                 <div className="muted">
@@ -335,7 +521,15 @@ export function NotificationsPage() {
       <div className="list" style={{ marginTop: 16 }}>
         {items.map((n) => (
           <div key={n.id} className={`card notif${n.unread ? ' unread' : ''}`}>
-            <div>{n.type === 'success' ? '✅' : n.type === 'offer' ? '🏷️' : n.type === 'delivery' ? '🚚' : 'ℹ️'}</div>
+            <div>
+              {n.type === 'success'
+                ? '✅'
+                : n.type === 'offer'
+                  ? '🏷️'
+                  : n.type === 'delivery'
+                    ? '🚚'
+                    : 'ℹ️'}
+            </div>
             <div>
               <strong>{n.title}</strong>
               <div className="muted">{n.body}</div>
@@ -368,3 +562,6 @@ export function SupportPage() {
     </div>
   )
 }
+
+/** توافق مع الاستيرادات القديمة */
+export const HomePage = ModeSelectPage
