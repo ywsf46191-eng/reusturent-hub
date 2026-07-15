@@ -1,0 +1,75 @@
+# RestaurantHub
+
+منصة طلبات أونلاين (واجهات عربية RTL) مبنية من تصاميم Figma، جاهزة للربط مع Firebase.
+
+## المجلد
+
+كل شيء في مسار واحد:
+
+`C:\Users\Pc\Downloads\restauranthub`
+
+- `src/` كود التطبيق
+- `design-assets/` أصول وملفات التصميم المرجعية
+- `.env.example` قالب إعدادات Firebase
+
+## التشغيل
+
+```bash
+cd C:\Users\Pc\Downloads\restauranthub
+npm install
+npm run dev
+```
+
+## بوابات النظام (مربوطة)
+
+| الدور | المسار بعد الدخول |
+|------|-------------------|
+| عميل | `/app` |
+| مطعم | `/restaurant` |
+| دليفري | `/delivery` |
+| مدير المنصة | `/admin` |
+
+من شاشة تسجيل الدخول اختر الدور ثم اضغط **تسجيل الدخول** (يعمل محلياً بدون Firebase).
+
+### عميل
+- الرئيسية / البحث / المطاعم
+- قائمة المطعم + إضافة للسلة
+- السلة / تتبع الطلب / حسابي / الإشعارات / الدعم
+
+### مطعم
+- الطلبات / القائمة / الاشتراك / التقييمات
+
+### دليفري
+- إدارة الطلبات / السائقون (إضافة وحذف) / التتبع / الاشتراك / الأداء
+
+### مدير
+- لوحة التحكم / الحسابات / الاشتراكات / الرسائل / المحافظ / النظام
+
+## ربط Firebase
+
+1. أنشئ مشروع Firebase
+2. فعّل Authentication (Email/Password) و Firestore و Storage
+3. انسخ القيم من Firebase Console إلى ملف `.env`:
+
+```env
+VITE_FIREBASE_API_KEY=...
+VITE_FIREBASE_AUTH_DOMAIN=...
+VITE_FIREBASE_PROJECT_ID=...
+VITE_FIREBASE_STORAGE_BUCKET=...
+VITE_FIREBASE_MESSAGING_SENDER_ID=...
+VITE_FIREBASE_APP_ID=...
+```
+
+عند وجود مفاتيح صحيحة، يستخدم التطبيق Firebase Auth + حفظ الملف الشخصي في مجموعة `users`.
+بدون المفاتيح يعمل بوضع تجريبي محلي.
+
+## مجموعات Firestore المقترحة
+
+- `users`
+- `restaurants`
+- `menuItems`
+- `orders`
+- `drivers`
+- `notifications`
+- `subscriptions`
+- `wallets`

@@ -1,0 +1,316 @@
+import kebabImg from '../assets/kebab.png'
+import tikkaImg from '../assets/tikka.png'
+
+export const CATEGORIES = [
+  { id: 'all', name: 'الكل' },
+  { id: 'grills', name: 'مشويات' },
+  { id: 'burger', name: 'برغر' },
+  { id: 'pizza', name: 'بيتزا' },
+  { id: 'drinks', name: 'مشروبات' },
+  { id: 'grocery', name: 'بقالة' },
+  { id: 'pharmacy', name: 'صيدلية' },
+  { id: 'sushi', name: 'سوشي' },
+  { id: 'bakery', name: 'مخبوزات' },
+]
+
+export const MENU_CATEGORIES = [
+  { id: 'grills', name: 'المشويات' },
+  { id: 'sides', name: 'الأطباق الجانبية' },
+  { id: 'drinks', name: 'المشروبات' },
+  { id: 'desserts', name: 'الحلويات' },
+]
+
+export const RESTAURANTS = [
+  {
+    id: 'r1',
+    name: 'مطعم الأصيل',
+    category: 'مشويات',
+    categoryId: 'grills',
+    rating: 4.8,
+    time: '30-45 دقيقة',
+    fee: 10,
+    minOrder: 50,
+    badge: 'خصم 20%',
+    image:
+      'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=800&q=80',
+  },
+  {
+    id: 'r2',
+    name: 'برغر برايم',
+    category: 'برغر',
+    categoryId: 'burger',
+    rating: 4.6,
+    time: '25-40 دقيقة',
+    fee: 8,
+    minOrder: 40,
+    badge: null,
+    image:
+      'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=800&q=80',
+  },
+  {
+    id: 'r3',
+    name: 'بيتزا روما',
+    category: 'بيتزا',
+    categoryId: 'pizza',
+    rating: 4.7,
+    time: '35-50 دقيقة',
+    fee: 12,
+    minOrder: 45,
+    badge: 'وجبة مجانية',
+    image:
+      'https://images.unsplash.com/photo-1513104890138-7c749659a591?w=800&q=80',
+  },
+  {
+    id: 'r4',
+    name: 'سوشي الياباني',
+    category: 'سوشي',
+    categoryId: 'sushi',
+    rating: 4.9,
+    time: '40-55 دقيقة',
+    fee: 15,
+    minOrder: 60,
+    badge: null,
+    image:
+      'https://images.unsplash.com/photo-1579871494447-9811cf80d66c?w=800&q=80',
+  },
+]
+
+export const MENU_ITEMS = [
+  {
+    id: 'm1',
+    restaurantId: 'r1',
+    categoryId: 'grills',
+    name: 'دجاج مشوي كامل',
+    description: 'دجاج طازج مشوي مع أعشاب وبهارات شرقية',
+    price: 85,
+    image: null,
+  },
+  {
+    id: 'm2',
+    restaurantId: 'r1',
+    categoryId: 'grills',
+    name: 'كباب مشكل',
+    description: 'تشكيلة كباب لحم ودجاج مع خضار مشوية',
+    price: 95,
+    image: kebabImg,
+  },
+  {
+    id: 'm3',
+    restaurantId: 'r1',
+    categoryId: 'grills',
+    name: 'تكة لحم',
+    description: 'لحم بقري طازج متبل ومشوي على الفحم',
+    price: 110,
+    image: tikkaImg,
+  },
+  {
+    id: 'm4',
+    restaurantId: 'r1',
+    categoryId: 'sides',
+    name: 'أرز بالخضار',
+    description: 'أرز بسمتي مع خضار طازجة وزعفران',
+    price: 25,
+    image:
+      'https://images.unsplash.com/photo-1516684669134-de6f7c973a2f?w=400&q=80',
+  },
+  {
+    id: 'm5',
+    restaurantId: 'r1',
+    categoryId: 'sides',
+    name: 'سلطة فتوش',
+    description: 'خضار طازجة مع خبز مقرمش وصلصة رمان',
+    price: 20,
+    image:
+      'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?w=400&q=80',
+  },
+  {
+    id: 'm6',
+    restaurantId: 'r1',
+    categoryId: 'sides',
+    name: 'حمص بالطحينة',
+    description: 'حمص ناعم مع زيت زيتون وطحينة',
+    price: 18,
+    image:
+      'https://images.unsplash.com/photo-1625944230948-4ed4a4f9a07b?w=400&q=80',
+  },
+  {
+    id: 'm7',
+    restaurantId: 'r1',
+    categoryId: 'drinks',
+    name: 'عصير ليمون بالنعناع',
+    description: 'عصير طازج منعش',
+    price: 12,
+    image:
+      'https://images.unsplash.com/photo-1622597467836-f3285f2131b8?w=400&q=80',
+  },
+  {
+    id: 'm8',
+    restaurantId: 'r1',
+    categoryId: 'desserts',
+    name: 'كنافة نابلسية',
+    description: 'كنافة بالجبن مع قطر',
+    price: 28,
+    image:
+      'https://images.unsplash.com/photo-1571115177098-24ec42ed204d?w=400&q=80',
+  },
+]
+
+export const ORDERS = [
+  {
+    id: 'ORD-2841',
+    restaurant: 'مطعم الأصيل',
+    date: '5 يوليو 2026',
+    items: 'دجاج مشوي، أرز بالخضار',
+    total: 175,
+    status: 'delivered',
+  },
+  {
+    id: 'ORD-2790',
+    restaurant: 'برغر برايم',
+    date: '2 يوليو 2026',
+    items: 'برغر كلاسيك، بطاطس',
+    total: 92,
+    status: 'canceled',
+  },
+  {
+    id: 'ORD-3041',
+    restaurant: 'مطعم الأصيل',
+    date: 'اليوم',
+    items: 'كباب مشكل، سلطة فتوش',
+    total: 232,
+    status: 'delivering',
+    customer: 'سارة العتيبي',
+    address: 'حي النزهة، شارع الأمير محمد',
+    distance: '3.2 كم',
+    driver: 'محمد أحمد',
+  },
+]
+
+export const NOTIFICATIONS = [
+  {
+    id: 'n1',
+    title: 'تم تسليم طلبك',
+    body: 'تم تسليم الطلب ORD-2841 بنجاح',
+    time: 'منذ ساعتين',
+    type: 'success',
+    unread: true,
+  },
+  {
+    id: 'n2',
+    title: 'عرض خاص لك!',
+    body: 'خصم 30% في مطعم الأصيل',
+    time: 'منذ 5 ساعات',
+    type: 'offer',
+    unread: true,
+  },
+  {
+    id: 'n3',
+    title: 'السائق في الطريق',
+    body: 'السائق محمد أحمد يصل خلال 12 دقيقة',
+    time: 'أمس',
+    type: 'delivery',
+    unread: false,
+  },
+  {
+    id: 'n4',
+    title: 'تحديث التطبيق',
+    body: 'إصدار جديد بمزايا محسّنة',
+    time: 'أمس',
+    type: 'info',
+    unread: false,
+  },
+  {
+    id: 'n5',
+    title: 'توصيل مجاني',
+    body: 'توصيل مجاني من الصيدليات طوال الأسبوع',
+    time: 'الخميس',
+    type: 'offer',
+    unread: false,
+  },
+]
+
+export const DRIVERS = [
+  {
+    id: 'd1',
+    name: 'محمد أحمد القحطاني',
+    phone: '0501112233',
+    rating: 4.9,
+    area: 'العليا',
+    deliveries: 8,
+    status: 'active',
+  },
+  {
+    id: 'd2',
+    name: 'سعد عمر العمري',
+    phone: '0502223344',
+    rating: 4.7,
+    area: 'النزهة',
+    deliveries: 5,
+    status: 'busy',
+  },
+  {
+    id: 'd3',
+    name: 'عمر علي الشمري',
+    phone: '0503334455',
+    rating: 4.8,
+    area: 'السليمانية',
+    deliveries: 0,
+    status: 'unavailable',
+  },
+  {
+    id: 'd4',
+    name: 'خالد سالم الحربي',
+    phone: '0504445566',
+    rating: 4.6,
+    area: 'الملقا',
+    deliveries: 12,
+    status: 'active',
+  },
+  {
+    id: 'd5',
+    name: 'عبدالله فهد الدوسري',
+    phone: '0505556677',
+    rating: 4.8,
+    area: 'الروضة',
+    deliveries: 6,
+    status: 'active',
+  },
+]
+
+export const SUBSCRIPTIONS = [
+  {
+    id: 's1',
+    name: 'مطعم الأصيل',
+    type: 'مطعم',
+    renew: '1 فبراير',
+    status: 'active',
+  },
+  {
+    id: 's2',
+    name: 'برغر برايم',
+    type: 'مطعم',
+    renew: '15 يناير',
+    status: 'ended',
+  },
+  {
+    id: 's3',
+    name: 'شركة توصيل سريع',
+    type: 'دليفري',
+    renew: '20 مارس',
+    status: 'active',
+  },
+  {
+    id: 's4',
+    name: 'دليفري الخليج',
+    type: 'دليفري',
+    renew: '5 ديسمبر',
+    status: 'ended',
+  },
+]
+
+export const ROLES = {
+  customer: { label: 'عميل', path: '/app' },
+  restaurant: { label: 'مطعم', path: '/restaurant' },
+  delivery: { label: 'دليفري', path: '/delivery' },
+  admin: { label: 'مدير', path: '/admin' },
+}

@@ -1,0 +1,12 @@
+node_modules
+dist
+.env
+.env.local
+.DS_Store
+*.log
+.firebase
+
+# ملفات التصميم الأصلية الضخمة (تُستخدم محلياً كمرجع فقط)
+design-assets/Login-page.png
+design-assets/Login-page-1.png
+design-assets/screens/*.png

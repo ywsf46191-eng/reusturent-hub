@@ -1,0 +1,116 @@
+import { Navigate, Outlet, Route, Routes } from 'react-router-dom'
+import { useAuth } from './context/AuthContext'
+import { isFirebaseConfigured } from './lib/firebase'
+import {
+  AdminLayout,
+  CustomerLayout,
+  DeliveryLayout,
+  RestaurantLayout,
+} from './layouts/Layouts'
+import { LoginPage, RegisterPage } from './pages/auth/AuthPages'
+import {
+  AccountPage,
+  CartPage,
+  HomePage,
+  NotificationsPage,
+  RestaurantMenuPage,
+  SupportPage,
+  TrackPage,
+} from './pages/customer/CustomerPages'
+import {
+  RestaurantMenuManagePage,
+  RestaurantOrdersPage,
+  RestaurantReviewsPage,
+  RestaurantSubscriptionPage,
+} from './pages/restaurant/RestaurantPages'
+import {
+  DeliveryOrdersPage,
+  DeliveryPerformancePage,
+  DeliverySubscriptionPage,
+  DeliveryTrackingPage,
+  DriversPage,
+} from './pages/delivery/DeliveryPages'
+import {
+  AdminAccountsPage,
+  AdminDashboardPage,
+  AdminMessagesPage,
+  AdminSubscriptionsPage,
+  AdminSystemPage,
+  AdminWalletsPage,
+} from './pages/admin/AdminPages'
+
+function Protected({ role }) {
+  const { user, loading } = useAuth()
+
+  if (loading) {
+    return (
+      <div className="gate">
+        <div className="card gate-card">جارٍ التحميل...</div>
+      </div>
+    )
+  }
+
+  if (!user) return <Navigate to="/login" replace />
+  if (role && user.role && user.role !== role && isFirebaseConfigured) {
+    // In local/demo mode we allow navigating any portal after login.
+  }
+
+  return <Outlet />
+}
+
+function Landing() {
+  const { user } = useAuth()
+  if (!user) return <Navigate to="/login" replace />
+  if (user.role === 'admin') return <Navigate to="/admin" replace />
+  if (user.role === 'restaurant') return <Navigate to="/restaurant" replace />
+  if (user.role === 'delivery') return <Navigate to="/delivery" replace />
+  return <Navigate to="/app" replace />
+}
+
+export default function App() {
+  return (
+    <Routes>
+      <Route path="/" element={<Landing />} />
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/register" element={<RegisterPage />} />
+
+      <Route element={<Protected />}>
+        <Route path="/app" element={<CustomerLayout />}>
+          <Route index element={<HomePage />} />
+          <Route path="restaurant/:id" element={<RestaurantMenuPage />} />
+          <Route path="cart" element={<CartPage />} />
+          <Route path="track" element={<TrackPage />} />
+          <Route path="account" element={<AccountPage />} />
+          <Route path="notifications" element={<NotificationsPage />} />
+          <Route path="support" element={<SupportPage />} />
+        </Route>
+
+        <Route path="/restaurant" element={<RestaurantLayout />}>
+          <Route index element={<RestaurantOrdersPage />} />
+          <Route path="menu" element={<RestaurantMenuManagePage />} />
+          <Route path="subscription" element={<RestaurantSubscriptionPage />} />
+          <Route path="reviews" element={<RestaurantReviewsPage />} />
+        </Route>
+
+        <Route path="/delivery" element={<DeliveryLayout />}>
+          <Route index element={<DeliveryOrdersPage />} />
+          <Route path="drivers" element={<DriversPage />} />
+          <Route path="tracking" element={<DeliveryTrackingPage />} />
+          <Route path="subscription" element={<DeliverySubscriptionPage />} />
+          <Route path="performance" element={<DeliveryPerformancePage />} />
+        </Route>
+
+        <Route path="/admin" element={<AdminLayout />}>
+          <Route index element={<AdminDashboardPage />} />
+          <Route path="accounts" element={<AdminAccountsPage />} />
+          <Route path="subscriptions" element={<AdminSubscriptionsPage />} />
+          <Route path="messages" element={<AdminMessagesPage />} />
+          <Route path="wallets" element={<AdminWalletsPage />} />
+          <Route path="system" element={<AdminSystemPage />} />
+        </Route>
+      </Route>
+
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  )
+}
