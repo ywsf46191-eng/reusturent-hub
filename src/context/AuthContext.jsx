@@ -8,6 +8,15 @@ import {
 } from 'firebase/auth'
 import { doc, getDoc, setDoc } from 'firebase/firestore'
 import { auth, db, isFirebaseConfigured } from '../lib/firebase'
+import {
+  emailExists,
+  findAccount,
+  listAccounts,
+  publicProfile,
+  removeAccount,
+  saveAccount,
+} from '../lib/accounts'
+import { ROLES } from '../data/mock'
 
 const AuthContext = createContext(null)
 
@@ -27,10 +36,15 @@ function writeLocalUser(user) {
   else localStorage.removeItem(LOCAL_KEY)
 }
 
+export function pathForRole(role) {
+  return ROLES[role]?.path || '/app'
+}
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(readLocalUser)
   const [loading, setLoading] = useState(isFirebaseConfigured)
   const [cart, setCart] = useState([])
+  const [accountsVersion, setAccountsVersion] = useState(0)
 
   useEffect(() => {
     if (!isFirebaseConfigured) {
@@ -72,40 +86,27 @@ export function AuthProvider({ children }) {
     return () => unsub()
   }, [])
 
-  const login = async ({ email, password, role = 'customer' }) => {
+  const login = async ({ email, password }) => {
     if (isFirebaseConfigured) {
       await signInWithEmailAndPassword(auth, email, password)
-      return
+      return null
     }
 
-    const local = {
-      uid: `local-${Date.now()}`,
-      email,
-      name: email.split('@')[0] || 'أحمد السعيد',
-      role,
-      phone: '0501234567',
-      region: 'الرياض',
-      subRegion: 'النزهة',
-      address: 'شارع الأمير محمد',
-      wallet: 850,
-      rating: 4.8,
+    const account = findAccount(email, password)
+    if (!account) {
+      throw new Error('بيانات الدخول غير صحيحة')
     }
-    setUser(local)
-    writeLocalUser(local)
+
+    const profile = publicProfile(account)
+    setUser(profile)
+    writeLocalUser(profile)
+    return profile
   }
 
   const register = async (payload) => {
-    const {
-      name,
-      email,
-      password,
-      phone,
-      region,
-      subRegion,
-      address,
-      role = 'customer',
-    } = payload
+    const { name, email, password, phone, region, subRegion, address } = payload
 
+    // التسجيل العام دائماً عميل فقط
     if (isFirebaseConfigured) {
       const cred = await createUserWithEmailAndPassword(auth, email, password)
       await updateProfile(cred.user, { displayName: name })
@@ -116,26 +117,105 @@ export function AuthProvider({ children }) {
         region,
         subRegion,
         address,
-        role,
+        role: 'customer',
         createdAt: new Date().toISOString(),
       })
       return
     }
 
-    const local = {
+    if (emailExists(email)) {
+      throw new Error('هذا الإيميل مستخدم مسبقاً')
+    }
+
+    const account = saveAccount({
       uid: `local-${Date.now()}`,
       name,
-      email,
+      email: email.trim().toLowerCase(),
+      password,
       phone,
       region,
       subRegion,
       address,
-      role,
+      role: 'customer',
       wallet: 0,
       rating: 5,
+      createdAt: new Date().toISOString(),
+    })
+
+    const profile = publicProfile(account)
+    setUser(profile)
+    writeLocalUser(profile)
+    setAccountsVersion((v) => v + 1)
+    return profile
+  }
+
+  const createManagedAccount = async ({
+    name,
+    email,
+    password,
+    phone,
+    role,
+    businessName = '',
+  }) => {
+    if (role !== 'restaurant' && role !== 'delivery') {
+      throw new Error('يمكن إنشاء حساب مطعم أو دليفري فقط من لوحة التحكم')
     }
-    setUser(local)
-    writeLocalUser(local)
+
+    if (isFirebaseConfigured) {
+      // يُفضّل لاحقاً Cloud Function + Admin SDK حتى لا نخرج المدير من الجلسة
+      const uid = `biz-${Date.now()}`
+      await setDoc(doc(db, 'managedAccounts', uid), {
+        name,
+        email,
+        phone,
+        role,
+        businessName,
+        tempPassword: password,
+        createdAt: new Date().toISOString(),
+        createdByAdmin: true,
+        status: 'pending_activation',
+      })
+      return {
+        uid,
+        name,
+        email,
+        phone,
+        role,
+        businessName,
+      }
+    }
+
+    if (emailExists(email)) {
+      throw new Error('هذا الإيميل مستخدم مسبقاً')
+    }
+
+    const account = saveAccount({
+      uid: `biz-${Date.now()}`,
+      name,
+      email: email.trim().toLowerCase(),
+      password,
+      phone,
+      role,
+      businessName,
+      region: '',
+      subRegion: '',
+      address: '',
+      createdAt: new Date().toISOString(),
+      createdByAdmin: true,
+    })
+
+    setAccountsVersion((v) => v + 1)
+    return publicProfile(account)
+  }
+
+  const getAccounts = () => {
+    void accountsVersion
+    return listAccounts()
+  }
+
+  const deleteManagedAccount = (uid) => {
+    removeAccount(uid)
+    setAccountsVersion((v) => v + 1)
   }
 
   const logout = async () => {
@@ -183,6 +263,9 @@ export function AuthProvider({ children }) {
     login,
     register,
     logout,
+    createManagedAccount,
+    getAccounts,
+    deleteManagedAccount,
     addToCart,
     updateQty,
     clearCart,

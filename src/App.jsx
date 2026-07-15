@@ -1,6 +1,5 @@
 import { Navigate, Outlet, Route, Routes } from 'react-router-dom'
 import { useAuth } from './context/AuthContext'
-import { isFirebaseConfigured } from './lib/firebase'
 import {
   AdminLayout,
   CustomerLayout,
@@ -54,8 +53,8 @@ function Protected({ role }) {
   }
 
   if (!user) return <Navigate to="/login" replace />
-  if (role && user.role && user.role !== role && isFirebaseConfigured) {
-    // In local/demo mode we allow navigating any portal after login.
+  if (role && user.role !== role) {
+    return <Navigate to="/" replace />
   }
 
   return <Outlet />
@@ -77,7 +76,7 @@ export default function App() {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
 
-      <Route element={<Protected />}>
+      <Route element={<Protected role="customer" />}>
         <Route path="/app" element={<CustomerLayout />}>
           <Route index element={<ModeSelectPage />} />
           <Route path="restaurants" element={<RestaurantsPage />} />
@@ -90,14 +89,18 @@ export default function App() {
           <Route path="notifications" element={<NotificationsPage />} />
           <Route path="support" element={<SupportPage />} />
         </Route>
+      </Route>
 
+      <Route element={<Protected role="restaurant" />}>
         <Route path="/restaurant" element={<RestaurantLayout />}>
           <Route index element={<RestaurantOrdersPage />} />
           <Route path="menu" element={<RestaurantMenuManagePage />} />
           <Route path="subscription" element={<RestaurantSubscriptionPage />} />
           <Route path="reviews" element={<RestaurantReviewsPage />} />
         </Route>
+      </Route>
 
+      <Route element={<Protected role="delivery" />}>
         <Route path="/delivery" element={<DeliveryLayout />}>
           <Route index element={<DeliveryOrdersPage />} />
           <Route path="drivers" element={<DriversPage />} />
@@ -105,7 +108,9 @@ export default function App() {
           <Route path="subscription" element={<DeliverySubscriptionPage />} />
           <Route path="performance" element={<DeliveryPerformancePage />} />
         </Route>
+      </Route>
 
+      <Route element={<Protected role="admin" />}>
         <Route path="/admin" element={<AdminLayout />}>
           <Route index element={<AdminDashboardPage />} />
           <Route path="accounts" element={<AdminAccountsPage />} />

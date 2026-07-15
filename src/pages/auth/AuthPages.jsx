@@ -1,14 +1,12 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { useAuth } from '../../context/AuthContext'
-import { ROLES } from '../../data/mock'
+import { pathForRole, useAuth } from '../../context/AuthContext'
 
 export function LoginPage() {
   const { login } = useAuth()
   const navigate = useNavigate()
   const [email, setEmail] = useState('ahmed@example.com')
   const [password, setPassword] = useState('123456')
-  const [role, setRole] = useState('customer')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
@@ -17,8 +15,13 @@ export function LoginPage() {
     setError('')
     setLoading(true)
     try {
-      await login({ email, password, role })
-      navigate(ROLES[role]?.path || '/app')
+      const profile = await login({ email, password })
+      // التوجيه حسب دور الحساب المحفوظ (عميل / مطعم / دليفري / مدير)
+      if (profile?.role) {
+        navigate(pathForRole(profile.role))
+      } else {
+        navigate('/')
+      }
     } catch (err) {
       setError(err.message || 'فشل تسجيل الدخول')
     } finally {
@@ -33,19 +36,6 @@ export function LoginPage() {
         <form className="auth-card" onSubmit={onSubmit}>
           <h1>Welcome Back!</h1>
           <h2>To RestaurantHub</h2>
-
-          <div className="role-switch">
-            {Object.entries(ROLES).map(([key, value]) => (
-              <button
-                key={key}
-                type="button"
-                className={`role-chip${role === key ? ' active' : ''}`}
-                onClick={() => setRole(key)}
-              >
-                {value.label}
-              </button>
-            ))}
-          </div>
 
           <div className="field">
             <label>اسم المستخدم / الإيميل</label>
@@ -92,6 +82,9 @@ export function LoginPage() {
           <p className="auth-footer">
             Don&apos;t have an account? <Link to="/register">Sign Up</Link>
           </p>
+          <p className="auth-footer" style={{ fontSize: 13, opacity: 0.75 }}>
+            التسجيل متاح للعملاء فقط. حسابات المطاعم والدليفري ينشئها المدير.
+          </p>
         </form>
       </div>
     </div>
@@ -120,7 +113,7 @@ export function RegisterPage() {
     setError('')
     setLoading(true)
     try {
-      await register({ ...form, role: 'customer' })
+      await register(form)
       navigate('/app')
     } catch (err) {
       setError(err.message || 'فشل إنشاء الحساب')
@@ -135,7 +128,7 @@ export function RegisterPage() {
       <div className="auth-panel">
         <form className="auth-card" onSubmit={onSubmit}>
           <h1>Register</h1>
-          <h2>Create your new account</h2>
+          <h2>إنشاء حساب عميل جديد</h2>
 
           {[
             ['name', 'الاسم'],
@@ -160,7 +153,7 @@ export function RegisterPage() {
           {error && <p style={{ color: '#fca5a5' }}>{error}</p>}
 
           <button className="auth-btn" disabled={loading}>
-            {loading ? 'جارٍ الإنشاء...' : 'انشاء حساب'}
+            {loading ? 'جارٍ الإنشاء...' : 'انشاء حساب عميل'}
           </button>
 
           <div className="or">OR</div>

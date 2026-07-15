@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { RESTAURANTS, SUBSCRIPTIONS } from '../../data/mock'
 import { StatusBadge } from '../../components/ui'
+import { useAuth } from '../../context/AuthContext'
 
 export function AdminDashboardPage() {
   return (
@@ -70,54 +71,258 @@ export function AdminDashboardPage() {
 }
 
 export function AdminAccountsPage() {
+  const { createManagedAccount, getAccounts, deleteManagedAccount } = useAuth()
   const [tab, setTab] = useState('restaurants')
+  const [showForm, setShowForm] = useState(false)
+  const [error, setError] = useState('')
+  const [ok, setOk] = useState('')
+  const [form, setForm] = useState({
+    name: '',
+    email: '',
+    phone: '',
+    password: '',
+    businessName: '',
+    role: 'restaurant',
+  })
+
+  const accounts = getAccounts()
+  const restaurants = accounts.filter((a) => a.role === 'restaurant')
+  const delivery = accounts.filter((a) => a.role === 'delivery')
+  const customers = accounts.filter((a) => a.role === 'customer')
+
+  const openCreate = (role) => {
+    setForm({
+      name: '',
+      email: '',
+      phone: '',
+      password: '',
+      businessName: '',
+      role,
+    })
+    setError('')
+    setOk('')
+    setShowForm(true)
+    setTab(role === 'delivery' ? 'delivery' : 'restaurants')
+  }
+
+  const onCreate = async (e) => {
+    e.preventDefault()
+    setError('')
+    setOk('')
+    try {
+      await createManagedAccount(form)
+      setOk(
+        `تم إنشاء حساب ${form.role === 'restaurant' ? 'المطعم' : 'الدليفري'} بنجاح. يمكنه تسجيل الدخول بالإيميل وكلمة المرور.`
+      )
+      setShowForm(false)
+      setForm({
+        name: '',
+        email: '',
+        phone: '',
+        password: '',
+        businessName: '',
+        role: form.role,
+      })
+    } catch (err) {
+      setError(err.message || 'فشل إنشاء الحساب')
+    }
+  }
+
+  const roleLabel = {
+    customer: 'عميل',
+    restaurant: 'مطعم',
+    delivery: 'دليفري',
+    admin: 'مدير',
+  }
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h2 className="page-title">إدارة الحسابات</h2>
-        <button className="btn btn-primary">+ إضافة</button>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <div>
+          <h2 className="page-title">إدارة الحسابات</h2>
+          <p className="page-sub">إنشاء حسابات المطاعم والدليفري من هنا فقط</p>
+        </div>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button className="btn btn-primary" onClick={() => openCreate('restaurant')}>
+            + حساب مطعم
+          </button>
+          <button className="btn btn-outline" onClick={() => openCreate('delivery')}>
+            + حساب دليفري
+          </button>
+        </div>
       </div>
+
+      {showForm && (
+        <form className="card" style={{ padding: 16, marginTop: 14 }} onSubmit={onCreate}>
+          <h3 style={{ marginTop: 0 }}>
+            إنشاء حساب {form.role === 'restaurant' ? 'مطعم' : 'دليفري'}
+          </h3>
+          <div className="field">
+            <label>اسم المسؤول</label>
+            <input
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              required
+            />
+          </div>
+          <div className="field">
+            <label>اسم المنشأة</label>
+            <input
+              value={form.businessName}
+              onChange={(e) => setForm({ ...form, businessName: e.target.value })}
+              required
+              placeholder={form.role === 'restaurant' ? 'مثال: مطعم الأصيل' : 'مثال: توصيل سريع'}
+            />
+          </div>
+          <div className="field">
+            <label>الإيميل</label>
+            <input
+              type="email"
+              value={form.email}
+              onChange={(e) => setForm({ ...form, email: e.target.value })}
+              required
+            />
+          </div>
+          <div className="field">
+            <label>رقم الهاتف</label>
+            <input
+              value={form.phone}
+              onChange={(e) => setForm({ ...form, phone: e.target.value })}
+              required
+            />
+          </div>
+          <div className="field">
+            <label>كلمة المرور المؤقتة</label>
+            <input
+              type="text"
+              value={form.password}
+              onChange={(e) => setForm({ ...form, password: e.target.value })}
+              required
+              minLength={6}
+            />
+          </div>
+          {error && <p style={{ color: 'var(--danger)' }}>{error}</p>}
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button className="btn btn-primary" type="submit">
+              حفظ الحساب
+            </button>
+            <button className="btn btn-ghost" type="button" onClick={() => setShowForm(false)}>
+              إلغاء
+            </button>
+          </div>
+        </form>
+      )}
+
+      {ok && (
+        <div className="card" style={{ padding: 12, marginTop: 12, color: 'var(--success)' }}>
+          {ok}
+        </div>
+      )}
+
       <div className="tabs">
         <button
           className={`tab${tab === 'restaurants' ? ' active' : ''}`}
           onClick={() => setTab('restaurants')}
         >
-          المطاعم
+          المطاعم ({restaurants.length})
+        </button>
+        <button
+          className={`tab${tab === 'delivery' ? ' active' : ''}`}
+          onClick={() => setTab('delivery')}
+        >
+          الدليفري ({delivery.length})
         </button>
         <button
           className={`tab${tab === 'users' ? ' active' : ''}`}
           onClick={() => setTab('users')}
         >
-          المستخدمون
+          العملاء ({customers.length})
         </button>
       </div>
 
-      {tab === 'restaurants' ? (
+      {tab === 'restaurants' && (
         <div className="list">
+          {restaurants.length === 0 && (
+            <EmptyHint text="لا توجد حسابات مطاعم بعد — أنشئ حساباً من الزر أعلاه" />
+          )}
+          {restaurants.map((a) => (
+            <AccountCard
+              key={a.uid}
+              account={a}
+              roleLabel={roleLabel[a.role]}
+              onDelete={() => deleteManagedAccount(a.uid)}
+            />
+          ))}
           {RESTAURANTS.map((r) => (
             <div key={r.id} className="card" style={{ padding: 14, display: 'flex', justifyContent: 'space-between' }}>
               <div>
                 <strong>{r.name}</strong>
-                <div className="muted">{r.category} · ⭐ {r.rating}</div>
+                <div className="muted">واجهة عرض · {r.category} · ⭐ {r.rating}</div>
               </div>
               <StatusBadge status="active" />
             </div>
           ))}
         </div>
-      ) : (
+      )}
+
+      {tab === 'delivery' && (
         <div className="list">
-          {['أحمد السعيد', 'سارة العتيبي', 'نورة السبيعي'].map((name) => (
-            <div key={name} className="card" style={{ padding: 14, display: 'flex', gap: 12, alignItems: 'center' }}>
-              <div className="avatar">{name[0]}</div>
+          {delivery.length === 0 && (
+            <EmptyHint text="لا توجد حسابات دليفري بعد — أنشئ حساباً من الزر أعلاه" />
+          )}
+          {delivery.map((a) => (
+            <AccountCard
+              key={a.uid}
+              account={a}
+              roleLabel={roleLabel[a.role]}
+              onDelete={() => deleteManagedAccount(a.uid)}
+            />
+          ))}
+        </div>
+      )}
+
+      {tab === 'users' && (
+        <div className="list">
+          {customers.map((a) => (
+            <div key={a.uid} className="card" style={{ padding: 14, display: 'flex', gap: 12, alignItems: 'center' }}>
+              <div className="avatar">{(a.name || 'ع')[0]}</div>
               <div>
-                <strong>{name}</strong>
-                <div className="muted">عميل</div>
+                <strong>{a.name}</strong>
+                <div className="muted">{a.email} · عميل</div>
               </div>
             </div>
           ))}
         </div>
       )}
+    </div>
+  )
+}
+
+function EmptyHint({ text }) {
+  return <div className="empty card">{text}</div>
+}
+
+function AccountCard({ account, roleLabel, onDelete }) {
+  return (
+    <div className="card" style={{ padding: 14, display: 'flex', justifyContent: 'space-between', gap: 12 }}>
+      <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+        <div className="avatar">{(account.name || 'ح')[0]}</div>
+        <div>
+          <strong>{account.businessName || account.name}</strong>
+          <div className="muted">
+            {account.name} · {account.email}
+          </div>
+          <div className="muted">
+            {account.phone} · {roleLabel}
+          </div>
+        </div>
+      </div>
+      <div style={{ textAlign: 'left' }}>
+        <StatusBadge status="active" />
+        <button className="btn btn-ghost" style={{ marginTop: 8 }} onClick={onDelete}>
+          حذف
+        </button>
+      </div>
     </div>
   )
 }
@@ -214,7 +419,10 @@ export function AdminSystemPage() {
           <strong>إعدادات Firebase:</strong> ضع مفاتيح المشروع في ملف <code>.env</code>
         </p>
         <p className="muted">
-          النسخة الحالية تعمل بوضع محلي (Mock) حتى تُضبط مفاتيح Firebase الفعلية.
+          التسجيل العام للعملاء فقط. حسابات المطاعم والدليفري تُنشأ من صفحة الحسابات.
+        </p>
+        <p className="muted">
+          حساب المدير التجريبي: <code>admin@restauranthub.com</code> / <code>123456</code>
         </p>
       </div>
     </div>
