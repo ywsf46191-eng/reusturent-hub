@@ -68,12 +68,7 @@ export default function LoginPage() {
           <button className="auth-btn" disabled={loading}>
             {loading ? 'جارٍ الدخول...' : 'تسجيل الدخول'}
           </button>
-            <Link
-              to="/merchant"
-              className="block text-center mt-4 text-sm text-orange-500 underline"
-            >
-              🧪 دخول تجريبي كتاجر
-            </Link>
+           
           <div className="or">OR</div>
 
           <div className="socials">
