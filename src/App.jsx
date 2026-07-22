@@ -6,7 +6,13 @@ import {
   DeliveryLayout,
   RestaurantLayout,
 } from './layouts/Layouts'
-import { LoginPage, RegisterPage } from './pages/auth/AuthPages'
+import  LoginPage  from './pages/auth/LoginPage'
+import  RegisterPage from './pages/auth/RegisterPage'
+import MerchantLayout from './layouts/MerchantLayout'
+import OrdersPage from './pages/merchant/dashboard/OrdersPage'
+ import MenuPage from './pages/merchant/dashboard/MenuPage'
+ import SubscriptionPage from './pages/merchant/dashboard/SubscriptionPage'
+ import ReviewsPage from './pages/merchant/dashboard/ReviewsPage'
 import {
   AccountPage,
   CartPage,
@@ -120,7 +126,13 @@ export default function App() {
           <Route path="system" element={<AdminSystemPage />} />
         </Route>
       </Route>
-
+      {/* صفحات التاجر (صاحب المحل ) */}
+        <Route path="/merchant" element={<MerchantLayout />}>
+          <Route index element={<OrdersPage />} />
+          <Route path="/merchant/menu" element={<MenuPage />} />
+           <Route path="/merchant/subscription" element={<SubscriptionPage />} />
+          <Route path="/merchant/reviews" element={<ReviewsPage />} /> 
+        </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )
