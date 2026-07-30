@@ -1,56 +1,64 @@
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { FiBell } from 'react-icons/fi'
 import { useAuth } from '../context/AuthContext'
-import { Logo } from '../components/ui'
+import { IconBox, Logo } from '../components/ui'
+import { FloatingCartButton } from '../components/FloatingCartButton'
+import { NavIcons } from '../components/icons'
 
-function NavItem({ to, end, icon, label }) {
+function NavItem({ to, end, icon: Icon, label }) {
   return (
     <NavLink
       to={to}
       end={end}
       className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}
     >
-      <span className="nav-icon">{icon}</span>
+      <IconBox icon={Icon} className="nav-icon-box" />
       <span className="nav-label">{label}</span>
     </NavLink>
   )
 }
 
 export function CustomerLayout() {
-  const { user, logout, cart } = useAuth()
+  const { user, logout } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
-  const isMalls = location.pathname.startsWith('/app/malls') || location.pathname.startsWith('/app/mall/')
+  const isMalls =
+    location.pathname.startsWith('/app/malls') ||
+    location.pathname.startsWith('/app/mall/')
+  const isStores =
+    location.pathname.startsWith('/app/stores') ||
+    location.pathname.startsWith('/app/store/')
 
   const links = [
-    { to: '/app', label: 'الرئيسية', icon: '🏠', end: true },
-    { to: '/app/restaurants', label: 'المطاعم', icon: '🍽️', end: false },
-    { to: '/app/malls', label: 'المولات', icon: '🏬', end: false },
-    { to: '/app/cart', label: 'السلة', icon: '🛒' },
-    { to: '/app/track', label: 'تتبع الطلب', icon: '✈️' },
-    { to: '/app/account', label: 'حسابي', icon: '👤' },
-    { to: '/app/notifications', label: 'الإشعارات', icon: '🔔' },
-    { to: '/app/support', label: 'الدعم', icon: '❓' },
+    { to: '/app', label: 'المطاعم', icon: NavIcons.restaurants, end: true },
+    { to: '/app/malls', label: 'المولات', icon: NavIcons.malls, end: false },
+    { to: '/app/stores', label: 'المتاجر', icon: NavIcons.stores, end: false },
+    { to: '/app/cart', label: 'السلة', icon: NavIcons.cart },
+    { to: '/app/track', label: 'تتبع الطلب', icon: NavIcons.track },
+    { to: '/app/account', label: 'حسابي', icon: NavIcons.account },
+    { to: '/app/notifications', label: 'الإشعارات', icon: NavIcons.notifications },
+    { to: '/app/support', label: 'الدعم', icon: NavIcons.support },
   ]
 
   return (
-    <div className={`app-shell${isMalls ? ' theme-malls' : ''}`}>
+    <div className={`app-shell${isMalls ? ' theme-malls' : ''}${isStores ? ' theme-stores' : ''}`}>
       <main className="main">
         <div className="topbar">
           <div className="icon-row">
-            <button className="icon-btn" onClick={() => navigate('/app/cart')} title="السلة">
-              🛒 {cart.length > 0 && <small>{cart.length}</small>}
-            </button>
             <button
-              className="icon-btn"
+              type="button"
+              className="icon-btn icon-btn-framed"
               onClick={() => navigate('/app/notifications')}
               title="الإشعارات"
+              aria-label="الإشعارات"
             >
-              🔔
+              <FiBell size={18} aria-hidden />
             </button>
           </div>
           <Logo />
         </div>
         <Outlet />
+        <FloatingCartButton />
       </main>
       <aside className="sidebar">
         <Logo />
@@ -58,13 +66,14 @@ export function CustomerLayout() {
           <NavItem key={l.to} {...l} />
         ))}
         <button
+          type="button"
           className="nav-item"
           onClick={async () => {
             await logout()
             navigate('/login')
           }}
         >
-          <span className="nav-icon">🚪</span>
+          <IconBox icon={NavIcons.logout} className="nav-icon-box" />
           <span className="nav-label">تسجيل الخروج</span>
         </button>
         <div className="sidebar-footer">
@@ -87,8 +96,8 @@ function PortalLayout({ links, roleLabel, className }) {
     <div className={`app-shell ${className}`}>
       <main className="main">
         <div className="topbar">
-          <button className="icon-btn" title="الإشعارات">
-            🔔
+          <button type="button" className="icon-btn icon-btn-framed" title="الإشعارات" aria-label="الإشعارات">
+            <FiBell size={18} aria-hidden />
           </button>
           <Logo />
         </div>
@@ -100,13 +109,14 @@ function PortalLayout({ links, roleLabel, className }) {
           <NavItem key={l.to} {...l} />
         ))}
         <button
+          type="button"
           className="nav-item"
           onClick={async () => {
             await logout()
             navigate('/login')
           }}
         >
-          <span className="nav-icon">🚪</span>
+          <IconBox icon={NavIcons.logout} className="nav-icon-box" />
           <span className="nav-label">تسجيل الخروج</span>
         </button>
         <div className="sidebar-footer">
@@ -127,10 +137,10 @@ export function RestaurantLayout() {
       className="restaurant"
       roleLabel="مطعم"
       links={[
-        { to: '/restaurant', label: 'الطلبات', icon: '📦', end: true },
-        { to: '/restaurant/menu', label: 'القائمة', icon: '👨‍🍳' },
-        { to: '/restaurant/subscription', label: 'الاشتراك', icon: '💳' },
-        { to: '/restaurant/reviews', label: 'التقييمات', icon: '⭐' },
+        { to: '/restaurant', label: 'الطلبات', icon: NavIcons.cart, end: true },
+        { to: '/restaurant/menu', label: 'القائمة', icon: NavIcons.restaurants },
+        { to: '/restaurant/subscription', label: 'الاشتراك', icon: NavIcons.account },
+        { to: '/restaurant/reviews', label: 'التقييمات', icon: NavIcons.notifications },
       ]}
     />
   )
@@ -142,11 +152,11 @@ export function DeliveryLayout() {
       className="delivery"
       roleLabel="دليفري"
       links={[
-        { to: '/delivery', label: 'الطلبات', icon: '📦', end: true },
-        { to: '/delivery/drivers', label: 'السائقون', icon: '🏍️' },
-        { to: '/delivery/tracking', label: 'التتبع المباشر', icon: '📍' },
-        { to: '/delivery/subscription', label: 'الاشتراك', icon: '💳' },
-        { to: '/delivery/performance', label: 'الأداء', icon: '📊' },
+        { to: '/delivery', label: 'الطلبات', icon: NavIcons.cart, end: true },
+        { to: '/delivery/drivers', label: 'السائقون', icon: NavIcons.track },
+        { to: '/delivery/tracking', label: 'التتبع المباشر', icon: NavIcons.track },
+        { to: '/delivery/subscription', label: 'الاشتراك', icon: NavIcons.account },
+        { to: '/delivery/performance', label: 'الأداء', icon: NavIcons.support },
       ]}
     />
   )
@@ -158,12 +168,12 @@ export function AdminLayout() {
       className="admin"
       roleLabel="المدير"
       links={[
-        { to: '/admin', label: 'لوحة التحكم', icon: '📊', end: true },
-        { to: '/admin/accounts', label: 'الحسابات', icon: '👥' },
-        { to: '/admin/subscriptions', label: 'الاشتراكات', icon: '💳' },
-        { to: '/admin/messages', label: 'الرسائل', icon: '💬' },
-        { to: '/admin/wallets', label: 'المحافظ', icon: '👛' },
-        { to: '/admin/system', label: 'النظام', icon: '⚙️' },
+        { to: '/admin', label: 'لوحة التحكم', icon: NavIcons.support, end: true },
+        { to: '/admin/accounts', label: 'الحسابات', icon: NavIcons.account },
+        { to: '/admin/subscriptions', label: 'الاشتراكات', icon: NavIcons.cart },
+        { to: '/admin/messages', label: 'الرسائل', icon: NavIcons.notifications },
+        { to: '/admin/wallets', label: 'المحافظ', icon: NavIcons.stores },
+        { to: '/admin/system', label: 'النظام', icon: NavIcons.track },
       ]}
     />
   )

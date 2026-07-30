@@ -45,6 +45,7 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(readLocalUser)
   const [loading, setLoading] = useState(isFirebaseConfigured)
   const [cart, setCart] = useState([])
+  const [cartBump, setCartBump] = useState(0)
   const [accountsVersion, setAccountsVersion] = useState(0)
 
   useEffect(() => {
@@ -225,6 +226,7 @@ export function AuthProvider({ children }) {
       }
       return [...prev, { ...item, qty: 1 }]
     })
+    setCartBump((b) => b + 1)
   }
 
   const updateQty = (id, qty) => {
@@ -242,11 +244,18 @@ export function AuthProvider({ children }) {
     [cart]
   )
 
+  const cartCount = useMemo(
+    () => cart.reduce((sum, item) => sum + item.qty, 0),
+    [cart]
+  )
+
   const value = {
     user,
     loading,
     cart,
     cartTotal,
+    cartCount,
+    cartBump,
     isFirebaseConfigured,
     login,
     register,

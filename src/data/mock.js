@@ -380,6 +380,160 @@ export const MALLS = [
   },
 ]
 
+export const STORE_CATEGORIES = [
+  { id: 'all', name: 'الكل' },
+  { id: 'grocery', name: 'بقالة' },
+  { id: 'pharmacy', name: 'صيدلية' },
+  { id: 'bakery', name: 'مخبوزات' },
+  { id: 'drinks', name: 'مشروبات' },
+]
+
+export const STORE_SHOP_CATEGORIES = [
+  { id: 'essentials', name: 'أساسيات' },
+  { id: 'fresh', name: 'طازج' },
+  { id: 'drinks', name: 'مشروبات' },
+  { id: 'health', name: 'صحة وعناية' },
+  { id: 'offers', name: 'عروض' },
+]
+
+export const STORES = [
+  {
+    id: 's1',
+    name: 'سوبرماركت النور',
+    category: 'بقالة',
+    categoryId: 'grocery',
+    rating: 4.6,
+    time: '20-35 دقيقة',
+    fee: 7,
+    minOrder: 30,
+    badge: 'خصm 10%',
+    image:
+      'https://images.unsplash.com/photo-1604719312566-8912e9227c6a?w=800&q=80',
+  },
+  {
+    id: 's2',
+    name: 'صيدلية الشفاء',
+    category: 'صيدلية',
+    categoryId: 'pharmacy',
+    rating: 4.9,
+    time: '15-25 دقيقة',
+    fee: 5,
+    minOrder: 25,
+    badge: 'توصيل مجاني',
+    image:
+      'https://images.unsplash.com/photo-1587854692152-c104fd089cb5?w=800&q=80',
+  },
+  {
+    id: 's3',
+    name: 'مخبز الذهب',
+    category: 'مخبوزات',
+    categoryId: 'bakery',
+    rating: 4.7,
+    time: '25-40 دقيقة',
+    fee: 8,
+    minOrder: 20,
+    badge: null,
+    image:
+      'https://images.unsplash.com/photo-1509440159596-0249088772ff?w=800&q=80',
+  },
+  {
+    id: 's4',
+    name: 'ماركت الخير',
+    category: 'بقالة',
+    categoryId: 'grocery',
+    rating: 4.5,
+    time: '30-45 دقيقة',
+    fee: 9,
+    minOrder: 35,
+    badge: null,
+    image:
+      'https://images.unsplash.com/photo-1578916171728-46686eac8d58?w=800&q=80',
+  },
+]
+
+export const STORE_ITEMS = [
+  {
+    id: 'si1',
+    storeId: 's1',
+    categoryId: 'essentials',
+    name: 'أرز بسمتي 5 كغ',
+    description: 'أرز بسمتي فاخر',
+    price: 45,
+    image:
+      'https://images.unsplash.com/photo-1586201375761-83865001e31c?w=400&q=80',
+  },
+  {
+    id: 'si2',
+    storeId: 's1',
+    categoryId: 'essentials',
+    name: 'زيت زيتون 1 لتر',
+    description: 'زيت زيتon بكر ممتاز',
+    price: 38,
+    image:
+      'https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?w=400&q=80',
+  },
+  {
+    id: 'si3',
+    storeId: 's1',
+    categoryId: 'fresh',
+    name: 'خضار مشكّلة',
+    description: 'تشكيلة خضار طازجة يومياً',
+    price: 22,
+    image:
+      'https://images.unsplash.com/photo-1540420773420-3366772f4999?w=400&q=80',
+  },
+  {
+    id: 'si4',
+    storeId: 's1',
+    categoryId: 'drinks',
+    name: 'مياه معدنية 12 حبة',
+    description: 'عبوة عائلية',
+    price: 18,
+    image:
+      'https://images.unsplash.com/photo-1523362628745-0c100150b504?w=400&q=80',
+  },
+  {
+    id: 'si5',
+    storeId: 's2',
+    categoryId: 'health',
+    name: 'فيتامين D3',
+    description: 'مكمل غذائي 60 كapsule',
+    price: 55,
+    image:
+      'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?w=400&q=80',
+  },
+  {
+    id: 'si6',
+    storeId: 's2',
+    categoryId: 'health',
+    name: 'معقم يدين',
+    description: '500 مل — جel معقم',
+    price: 15,
+    image:
+      'https://images.unsplash.com/photo-1584483766112-4aecaa43363e?w=400&q=80',
+  },
+  {
+    id: 'si7',
+    storeId: 's3',
+    categoryId: 'fresh',
+    name: 'خبز عربي طازج',
+    description: 'ربطة خبز ساخنة من الفرن',
+    price: 5,
+    image:
+      'https://images.unsplash.com/photo-1509440159596-0249088772ff?w=400&q=80',
+  },
+  {
+    id: 'si8',
+    storeId: 's3',
+    categoryId: 'offers',
+    name: 'كروasan فرنسي 6 حبات',
+    description: 'عرض الصباح',
+    price: 18,
+    image:
+      'https://images.unsplash.com/photo-1555507036-ab1f4038808a?w=400&q=80',
+  },
+]
+
 export const MALL_ITEMS = [
   {
     id: 'mi1',
