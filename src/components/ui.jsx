@@ -1,3 +1,23 @@
+import { useState } from 'react'
+import { FiPlus } from 'react-icons/fi'
+
+export function IconBox({ icon: Icon, size = 18, className = '' }) {
+  return (
+    <span className={`icon-box${className ? ` ${className}` : ''}`}>
+      <Icon size={size} aria-hidden />
+    </span>
+  )
+}
+
+export function IconButton({ icon: Icon, label, className = 'icon-btn', ...props }) {
+  return (
+    <button type="button" className={className} {...props}>
+      <Icon size={18} aria-hidden />
+      {label && <span className="icon-btn-label">{label}</span>}
+    </button>
+  )
+}
+
 export function Logo({ compact = false }) {
   return (
     <div className="logo">
@@ -26,4 +46,26 @@ export function StatusBadge({ status }) {
 
 export function EmptyState({ text = 'لا توجد بيانات حالياً' }) {
   return <div className="empty card">{text}</div>
+}
+
+export function AddToCartButton({ onAdd, item, label = '+' }) {
+  const [popping, setPopping] = useState(false)
+
+  const handleClick = () => {
+    setPopping(true)
+    onAdd(item)
+    window.setTimeout(() => setPopping(false), 450)
+  }
+
+  return (
+    <button
+      type="button"
+      className={`add-btn${popping ? ' add-btn-pop' : ''}`}
+      onClick={handleClick}
+      title="إضافة للسلة"
+      aria-label="إضافة للسلة"
+    >
+      <FiPlus size={22} aria-hidden />
+    </button>
+  )
 }
