@@ -15,7 +15,6 @@ import OrdersPage from './pages/merchant/dashboard/OrdersPage'
  import ReviewsPage from './pages/merchant/dashboard/ReviewsPage'
 import {
   AccountPage,
-  CartPage,
   MallShopPage,
   MallsPage,
   NotificationsPage,
@@ -24,8 +23,8 @@ import {
   StoreShopPage,
   StoresPage,
   SupportPage,
-  TrackPage,
 } from './pages/customer/CustomerPages'
+import { CartPage } from './pages/customer/CartPage'
 import {
   RestaurantMenuManagePage,
   RestaurantOrdersPage,
@@ -93,7 +92,6 @@ export default function App() {
           <Route path="stores" element={<StoresPage />} />
           <Route path="store/:id" element={<StoreShopPage />} />
           <Route path="cart" element={<CartPage />} />
-          <Route path="track" element={<TrackPage />} />
           <Route path="account" element={<AccountPage />} />
           <Route path="notifications" element={<NotificationsPage />} />
           <Route path="support" element={<SupportPage />} />

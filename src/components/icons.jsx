@@ -9,6 +9,8 @@ import {
   FiPhone,
   FiSend,
   FiShoppingCart,
+  FiTag,
+  FiTruck,
   FiUser,
 } from 'react-icons/fi'
 import { GiKnifeFork } from 'react-icons/gi'
@@ -37,6 +39,8 @@ export {
   FiPhone,
   FiSend,
   FiShoppingCart,
+  FiTag,
+  FiTruck,
   FiUser,
   GiKnifeFork,
   MdLocalMall,

@@ -310,12 +310,10 @@ export const SUBSCRIPTIONS = [
 
 export const MALL_CATEGORIES = [
   { id: 'all', name: 'الكل' },
-  { id: 'fashion', name: 'أزياء' },
-  { id: 'electronics', name: 'إلكترونيات' },
-  { id: 'beauty', name: 'تجميل' },
-  { id: 'home', name: 'منزل' },
-  { id: 'kids', name: 'أطفال' },
-  { id: 'sports', name: 'رياضة' },
+  { id: 'fashion', name: 'ملابس' },
+  { id: 'tools', name: 'مستلزمات' },
+  { id: 'perfumes', name: 'عطور' },
+  { id: 'veterinary', name: 'خدمات بيطرية' },
 ]
 
 export const MALL_SHOP_CATEGORIES = [
@@ -329,7 +327,7 @@ export const MALLS = [
   {
     id: 'mall1',
     name: 'مول النخيل',
-    category: 'أزياء',
+    category: 'ملابس',
     categoryId: 'fashion',
     rating: 4.7,
     time: '40-60 دقيقة',
@@ -341,9 +339,9 @@ export const MALLS = [
   },
   {
     id: 'mall2',
-    name: 'سيتي مول',
-    category: 'إلكترونيات',
-    categoryId: 'electronics',
+    name: 'مركز العدة السريعة',
+    category: 'مستلزمات',
+    categoryId: 'tools',
     rating: 4.5,
     time: '45-70 دقيقة',
     fee: 18,
@@ -354,9 +352,9 @@ export const MALLS = [
   },
   {
     id: 'mall3',
-    name: 'غاليريا مول',
-    category: 'تجميل',
-    categoryId: 'beauty',
+    name: 'عطور غاليريا',
+    category: 'عطور',
+    categoryId: 'perfumes',
     rating: 4.8,
     time: '35-55 دقيقة',
     fee: 12,
@@ -367,9 +365,9 @@ export const MALLS = [
   },
   {
     id: 'mall4',
-    name: 'هوم سنتر مول',
-    category: 'منزل',
-    categoryId: 'home',
+    name: 'بيطري كير سنتر',
+    category: 'خدمات بيطرية',
+    categoryId: 'veterinary',
     rating: 4.4,
     time: '50-75 دقيقة',
     fee: 20,
@@ -382,8 +380,8 @@ export const MALLS = [
 
 export const STORE_CATEGORIES = [
   { id: 'all', name: 'الكل' },
-  { id: 'grocery', name: 'بقالة' },
-  { id: 'pharmacy', name: 'صيدلية' },
+  { id: 'grocery', name: 'مواد غذائية' },
+  { id: 'vegetables', name: 'خضار وفواكه' },
   { id: 'bakery', name: 'مخبوزات' },
   { id: 'drinks', name: 'مشروبات' },
 ]
@@ -400,28 +398,28 @@ export const STORES = [
   {
     id: 's1',
     name: 'سوبرماركت النور',
-    category: 'بقالة',
+    category: 'مواد غذائية',
     categoryId: 'grocery',
     rating: 4.6,
     time: '20-35 دقيقة',
     fee: 7,
     minOrder: 30,
-    badge: 'خصm 10%',
+    badge: 'خصم 10%',
     image:
       'https://images.unsplash.com/photo-1604719312566-8912e9227c6a?w=800&q=80',
   },
   {
     id: 's2',
-    name: 'صيدلية الشفاء',
-    category: 'صيدلية',
-    categoryId: 'pharmacy',
+    name: 'سوق الخضار الطازج',
+    category: 'خضار وفواكه',
+    categoryId: 'vegetables',
     rating: 4.9,
     time: '15-25 دقيقة',
     fee: 5,
     minOrder: 25,
     badge: 'توصيل مجاني',
     image:
-      'https://images.unsplash.com/photo-1587854692152-c104fd089cb5?w=800&q=80',
+      'https://images.unsplash.com/photo-1542838132-92c53300491e?w=800&q=80',
   },
   {
     id: 's3',
@@ -439,7 +437,7 @@ export const STORES = [
   {
     id: 's4',
     name: 'ماركت الخير',
-    category: 'بقالة',
+    category: 'مواد غذائية',
     categoryId: 'grocery',
     rating: 4.5,
     time: '30-45 دقيقة',
@@ -467,7 +465,7 @@ export const STORE_ITEMS = [
     storeId: 's1',
     categoryId: 'essentials',
     name: 'زيت زيتون 1 لتر',
-    description: 'زيت زيتon بكر ممتاز',
+    description: 'زيت زيتون بكر ممتاز',
     price: 38,
     image:
       'https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?w=400&q=80',
@@ -495,20 +493,20 @@ export const STORE_ITEMS = [
   {
     id: 'si5',
     storeId: 's2',
-    categoryId: 'health',
-    name: 'فيتامين D3',
-    description: 'مكمل غذائي 60 كapsule',
-    price: 55,
+    categoryId: 'fresh',
+    name: 'طماطم طازجة 1 كغ',
+    description: 'خضار يومية من السوق المحلي',
+    price: 12,
     image:
       'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?w=400&q=80',
   },
   {
     id: 'si6',
     storeId: 's2',
-    categoryId: 'health',
-    name: 'معقم يدين',
-    description: '500 مل — جel معقم',
-    price: 15,
+    categoryId: 'fresh',
+    name: 'خيار طازج 1 كغ',
+    description: 'منتج طازج مناسب للسلطات',
+    price: 9,
     image:
       'https://images.unsplash.com/photo-1584483766112-4aecaa43363e?w=400&q=80',
   },
@@ -526,7 +524,7 @@ export const STORE_ITEMS = [
     id: 'si8',
     storeId: 's3',
     categoryId: 'offers',
-    name: 'كروasan فرنسي 6 حبات',
+    name: 'كرواسون فرنسي 6 حبات',
     description: 'عرض الصباح',
     price: 18,
     image:
