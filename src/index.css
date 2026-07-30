@@ -1,11 +1,18 @@
-﻿:root {
+﻿@import "tailwindcss";
+
+:root {
   --orange: #f07a1a;
   --orange-dark: #e06a0a;
   --orange-soft: #fff3e8;
   --accent: #f07a1a;
   --accent-dark: #e06a0a;
   --accent-soft: #fff3e8;
-  --accent-2: #f5a524;
+  --orange-primary: #F59E0B;
+  --yellow-primary: #FDC700;
+  --yellow-light: #FFF085;
+  --yellow-bg: #FEFCE8;
+  --brown-primary: #894B00;
+  --orange-secondary: #D08700;
   --navy: #0b1b2b;
   --navy-2: #12263a;
   --text: #1f2937;
@@ -21,6 +28,7 @@
   font-family: 'Cairo', sans-serif;
   color: var(--text);
   background: var(--bg);
+  --status:#CA3500;
 }
 
 /* ثيم المولات — أخضر مزرق بدل البرتقالي */
@@ -63,11 +71,6 @@ textarea {
   font: inherit;
 }
 
-button {
-  cursor: pointer;
-  border: none;
-  background: none;
-}
 
 .app-shell {
   /* يثبت القائمة يمين الشاشة حتى مع RTL */
@@ -406,10 +409,14 @@ button {
 .auth-card h2 {
   font-family: 'Playfair Display', serif;
   font-weight: 500;
-  margin: 0 0 28px;
+  margin: 0 0 20px;
   opacity: 0.95;
 }
 
+.change-type {
+  font-family: 'Playfair Display', serif;
+  font-weight: 500;
+}
 .field {
   margin-bottom: 14px;
 }

@@ -1,0 +1,91 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "users": {
+      "$userId": {
+        ".read": "auth != null && (auth.uid == $userId || root.child('users').child(auth.uid).child('role').val() == 'admin')",
+        ".write": "auth != null && (auth.uid == $userId || root.child('users').child(auth.uid).child('role').val() == 'admin')",
+        ".validate": "newData.hasChildren(['name', 'email', 'role'])"
+      }
+    },
+
+    "restaurants": {
+      ".read": true,
+      "$restaurantId": {
+        ".write": "auth != null && (root.child('users').child(auth.uid).child('role').val() == 'admin' || (root.child('users').child(auth.uid).child('role').val() == 'restaurant' && root.child('users').child(auth.uid).child('restaurantId').val() == $restaurantId))"
+      }
+    },
+
+    "menuItems": {
+      ".read": true,
+      "$itemId": {
+        ".write": "auth != null && (root.child('users').child(auth.uid).child('role').val() == 'admin' || (root.child('users').child(auth.uid).child('role').val() == 'restaurant' && (!data.exists() ? newData.child('restaurantId').val() == root.child('users').child(auth.uid).child('restaurantId').val() : data.child('restaurantId').val() == root.child('users').child(auth.uid).child('restaurantId').val())))"
+      }
+    },
+
+    "orders": {
+      "$orderId": {
+        ".read": "auth != null && (root.child('users').child(auth.uid).child('role').val() == 'admin' || (root.child('users').child(auth.uid).child('role').val() == 'customer' && data.child('customerId').val() == auth.uid) || (root.child('users').child(auth.uid).child('role').val() == 'restaurant' && data.child('restaurantId').val() == root.child('users').child(auth.uid).child('restaurantId').val()) || (root.child('users').child(auth.uid).child('role').val() == 'delivery' && data.child('driverId').val() == auth.uid))",
+        ".write": "auth != null && ((!data.exists() && root.child('users').child(auth.uid).child('role').val() == 'customer') || root.child('users').child(auth.uid).child('role').val() == 'admin' || (root.child('users').child(auth.uid).child('role').val() == 'restaurant' && data.child('restaurantId').val() == root.child('users').child(auth.uid).child('restaurantId').val()) || (root.child('users').child(auth.uid).child('role').val() == 'delivery' && data.child('driverId').val() == auth.uid))",
+        ".validate": "newData.hasChildren(['customerId', 'restaurantId', 'total', 'status'])"
+      }
+    },
+
+    "reviews": {
+      ".read": true,
+      "$reviewId": {
+        ".write": "auth != null && (!data.exists() && root.child('users').child(auth.uid).child('role').val() == 'customer' || root.child('users').child(auth.uid).child('role').val() == 'admin')"
+      }
+    },
+
+    "notifications": {
+      "$notificationId": {
+        ".read": "auth != null && data.child('userId').val() == auth.uid",
+        ".write": "auth != null && (root.child('users').child(auth.uid).child('role').val() == 'admin' || (data.exists() && data.child('userId').val() == auth.uid))"
+      }
+    },
+
+    "subscriptions": {
+      "$subscriptionId": {
+        ".read": "auth != null && (root.child('users').child(auth.uid).child('role').val() == 'admin' || (root.child('users').child(auth.uid).child('role').val() == 'restaurant' && data.child('restaurantId').val() == root.child('users').child(auth.uid).child('restaurantId').val()) || (root.child('users').child(auth.uid).child('role').val() == 'delivery' && data.child('userId').val() == auth.uid))",
+        ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() == 'admin'"
+      }
+    },
+
+    "wallets": {
+      "$walletId": {
+        ".read": "auth != null && (data.child('userId').val() == auth.uid || root.child('users').child(auth.uid).child('role').val() == 'admin')",
+        ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() == 'admin'"
+      }
+    },
+
+    "drivers": {
+      ".read": "auth != null && (root.child('users').child(auth.uid).child('role').val() == 'admin' || root.child('users').child(auth.uid).child('role').val() == 'delivery')",
+      ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() == 'admin'"
+    },
+
+    "managedAccounts": {
+      ".read": "auth != null && root.child('users').child(auth.uid).child('role').val() == 'admin'",
+      ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() == 'admin'"
+    },
+
+    "malls": {
+      ".read": true,
+      ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() == 'admin'"
+    },
+
+    "mallItems": {
+      ".read": true,
+      ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() == 'admin'"
+    },
+
+    "supportTickets": {
+      "$ticketId": {
+        ".read": "auth != null && (root.child('users').child(auth.uid).child('role').val() == 'admin' || data.child('userId').val() == auth.uid)",
+        ".write": "auth != null && (!data.exists() || root.child('users').child(auth.uid).child('role').val() == 'admin' || data.child('userId').val() == auth.uid)"
+      }
+    }
+  }
+}

@@ -6,7 +6,13 @@ import {
   DeliveryLayout,
   RestaurantLayout,
 } from './layouts/Layouts'
-import { LoginPage, RegisterPage } from './pages/auth/AuthPages'
+import  LoginPage  from './pages/auth/LoginPage'
+import  RegisterPage from './pages/auth/RegisterPage'
+import MerchantLayout from './layouts/MerchantLayout'
+import OrdersPage from './pages/merchant/dashboard/OrdersPage'
+ import MenuPage from './pages/merchant/dashboard/MenuPage'
+ import SubscriptionPage from './pages/merchant/dashboard/SubscriptionPage'
+ import ReviewsPage from './pages/merchant/dashboard/ReviewsPage'
 import {
   AccountPage,
   CartPage,
@@ -64,7 +70,7 @@ function Landing() {
   const { user } = useAuth()
   if (!user) return <Navigate to="/login" replace />
   if (user.role === 'admin') return <Navigate to="/admin" replace />
-  if (user.role === 'restaurant') return <Navigate to="/restaurant" replace />
+  if (user.role === 'restaurant') return <Navigate to="/merchant" replace />
   if (user.role === 'delivery') return <Navigate to="/delivery" replace />
   return <Navigate to="/app" replace />
 }
@@ -92,6 +98,12 @@ export default function App() {
       </Route>
 
       <Route element={<Protected role="restaurant" />}>
+        <Route path="/merchant" element={<MerchantLayout />}>
+          <Route index element={<OrdersPage />} />
+          <Route path="menu" element={<MenuPage />} />
+          <Route path="subscription" element={<SubscriptionPage />} />
+          <Route path="reviews" element={<ReviewsPage />} />
+        </Route>
         <Route path="/restaurant" element={<RestaurantLayout />}>
           <Route index element={<RestaurantOrdersPage />} />
           <Route path="menu" element={<RestaurantMenuManagePage />} />
@@ -120,7 +132,6 @@ export default function App() {
           <Route path="system" element={<AdminSystemPage />} />
         </Route>
       </Route>
-
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )
