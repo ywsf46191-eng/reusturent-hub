@@ -10,6 +10,27 @@ import {
 } from 'react-icons/fi'
 import { EmptyState } from '../../components/ui'
 
+function PlaceImage({ src, name }) {
+  const [failed, setFailed] = useState(false)
+
+  if (!src || failed) {
+    return (
+      <span className="browse-card-fallback" aria-hidden>
+        {name?.trim()?.charAt(0) || '\u2022'}
+      </span>
+    )
+  }
+
+  return (
+    <img
+      src={src}
+      alt=""
+      loading="lazy"
+      onError={() => setFailed(true)}
+    />
+  )
+}
+
 function sortPlaces(list, sortBy) {
   const copy = [...list]
   if (sortBy === 'rating') return copy.sort((a, b) => b.rating - a.rating)
@@ -137,6 +158,9 @@ export function PlaceListing({
                   src={src}
                   alt=""
                   className="browse-featured-slide"
+                  onError={(e) => {
+                    e.currentTarget.style.visibility = 'hidden'
+                  }}
                   style={{
                     animationDelay: `${idx * 2.8}s`,
                     animationDuration: `${featuredImages.length * 2.8}s`,
@@ -220,7 +244,8 @@ export function PlaceListing({
           {list.map((r) => (
             <Link key={r.id} to={`${linkPrefix}/${r.id}`} className="browse-card">
               <div className="browse-card-media">
-                <img src={r.image} alt={r.name} loading="lazy" />
+                <PlaceImage src={r.image} name={r.name} />
+                <span className="browse-card-shade" aria-hidden />
                 {r.badge && <span className="browse-card-badge">{r.badge}</span>}
                 <span className="browse-card-rating">
                   <FiStar aria-hidden /> {r.rating}

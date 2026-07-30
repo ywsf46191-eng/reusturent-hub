@@ -361,7 +361,7 @@ export const MALLS = [
     minOrder: 60,
     badge: 'توصيل مجاني',
     image:
-      'https://images.unsplash.com/photo-1567401893414-76b7b1f5a7a5?w=800&q=80',
+      'https://images.unsplash.com/photo-1592945403244-b3fbafd7f539?w=800&q=80',
   },
   {
     id: 'mall4',
@@ -374,7 +374,7 @@ export const MALLS = [
     minOrder: 120,
     badge: null,
     image:
-      'https://images.unsplash.com/photo-1555529902-526107db7172?w=800&q=80',
+      'https://images.unsplash.com/photo-1516734212186-a967f81ad0d7?w=800&q=80',
   },
 ]
 
