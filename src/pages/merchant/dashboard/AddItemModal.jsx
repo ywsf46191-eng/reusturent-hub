@@ -2,7 +2,7 @@ import { useState } from "react";
 import { FiX, FiUpload } from "react-icons/fi";
 import { MENU_CATEGORIES } from "../../../data/mock.js";
 
-export default function AddItemModal({ isOpen, onClose, onAdd }) {
+export default function AddItemModal({ isOpen, onClose, onAdd, loading = false }) {
   const [formData, setFormData] = useState({
     name: "",
     price: "",
@@ -29,18 +29,14 @@ export default function AddItemModal({ isOpen, onClose, onAdd }) {
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    const newItem = {
-      id: `m${Date.now()}`,
-      restaurantId: "r1",
+    onAdd({
       categoryId: formData.categoryId,
       name: formData.name,
       description: formData.description,
       price: parseFloat(formData.price),
-      image: imagePreview,
+      imageFile: formData.image,
       available: true,
-    };
-    onAdd(newItem);
-    onClose();
+    });
     setFormData({
       name: "",
       price: "",
@@ -156,9 +152,10 @@ export default function AddItemModal({ isOpen, onClose, onAdd }) {
           <div className="flex gap-3 pt-4">
              <button
               type="submit"
-              className="flex-1 px-4 py-2 bg-[var(--orange)] hover:bg-[var(--orange-dark)] text-white rounded-lg transition font-medium cursor-pointer"
+              disabled={loading}
+              className="flex-1 px-4 py-2 bg-[var(--orange)] hover:bg-[var(--orange-dark)] text-white rounded-lg transition font-medium cursor-pointer disabled:opacity-60"
             >
-              + إضافة الصنف
+              {loading ? "جارٍ الحفظ..." : "+ إضافة الصنف"}
             </button>
             <button
               type="button"

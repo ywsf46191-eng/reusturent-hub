@@ -17,6 +17,7 @@ import {
   saveAccount,
 } from '../lib/accounts'
 import { ROLES } from '../data/mock'
+import { createManagedAccountViaFunction } from '../services/admin'
 
 const AuthContext = createContext(null)
 
@@ -162,27 +163,14 @@ export function AuthProvider({ children }) {
     }
 
     if (isFirebaseConfigured) {
-      // يُفضّل لاحقاً Cloud Function + Admin SDK حتى لا نخرج المدير من الجلسة
-      const uid = `biz-${Date.now()}`
-      await setDoc(doc(db, 'managedAccounts', uid), {
+      return createManagedAccountViaFunction({
         name,
         email,
+        password,
         phone,
         role,
         businessName,
-        tempPassword: password,
-        createdAt: new Date().toISOString(),
-        createdByAdmin: true,
-        status: 'pending_activation',
       })
-      return {
-        uid,
-        name,
-        email,
-        phone,
-        role,
-        businessName,
-      }
     }
 
     if (emailExists(email)) {

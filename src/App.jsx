@@ -70,7 +70,7 @@ function Landing() {
   const { user } = useAuth()
   if (!user) return <Navigate to="/login" replace />
   if (user.role === 'admin') return <Navigate to="/admin" replace />
-  if (user.role === 'restaurant') return <Navigate to="/restaurant" replace />
+  if (user.role === 'restaurant') return <Navigate to="/merchant" replace />
   if (user.role === 'delivery') return <Navigate to="/delivery" replace />
   return <Navigate to="/app" replace />
 }
@@ -98,6 +98,12 @@ export default function App() {
       </Route>
 
       <Route element={<Protected role="restaurant" />}>
+        <Route path="/merchant" element={<MerchantLayout />}>
+          <Route index element={<OrdersPage />} />
+          <Route path="menu" element={<MenuPage />} />
+          <Route path="subscription" element={<SubscriptionPage />} />
+          <Route path="reviews" element={<ReviewsPage />} />
+        </Route>
         <Route path="/restaurant" element={<RestaurantLayout />}>
           <Route index element={<RestaurantOrdersPage />} />
           <Route path="menu" element={<RestaurantMenuManagePage />} />
@@ -126,13 +132,6 @@ export default function App() {
           <Route path="system" element={<AdminSystemPage />} />
         </Route>
       </Route>
-      {/* صفحات التاجر (صاحب المحل ) */}
-        <Route path="/merchant" element={<MerchantLayout />}>
-          <Route index element={<OrdersPage />} />
-          <Route path="/merchant/menu" element={<MenuPage />} />
-           <Route path="/merchant/subscription" element={<SubscriptionPage />} />
-          <Route path="/merchant/reviews" element={<ReviewsPage />} /> 
-        </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )

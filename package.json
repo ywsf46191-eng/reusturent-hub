@@ -6,7 +6,11 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "firebase:deploy": "firebase deploy",
+    "firebase:rules": "firebase deploy --only firestore:rules,database,storage",
+    "functions:install": "npm --prefix functions install",
+    "functions:deploy": "firebase deploy --only functions"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",

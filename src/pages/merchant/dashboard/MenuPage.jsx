@@ -1,12 +1,17 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FiPlus, FiEdit2, FiTrash2 } from "react-icons/fi";
 import { GiChefToque } from "react-icons/gi";
-import { MENU_ITEMS, MENU_CATEGORIES } from "../../../data/mock.js";
-import AddItemModal from "./AddItemModal"; 
+import { MENU_CATEGORIES } from "../../../data/mock.js";
+import AddItemModal from "./AddItemModal";
+import { useAuth } from "../../../context/AuthContext";
+import {
+  createMenuItem,
+  deleteMenuItem,
+  subscribeMenuItems,
+  toggleMenuItemAvailability,
+} from "../../../services/menu";
 
 function CategoryTabs({ categories, active, onChange, items }) {
-  const [isModalOpen, setIsModalOpen] = useState(false);
-
   return (
     <div className="flex flex-wrap gap-2">
       {categories.map((cat) => {
@@ -29,14 +34,14 @@ function CategoryTabs({ categories, active, onChange, items }) {
   );
 }
 
-function MenuItemCard({ item }) {
-  const [active, setActive] = useState(item.available);
+function MenuItemCard({ item, onToggle, onDelete }) {
+  const active = item.available !== false;
 
   return (
     <div className="bg-white border border-[var(--border)] rounded-[var(--radius)] shadow-[var(--shadow)] flex">
-     <div className="w-24 sm:w-28 shrink-0 rounded-r-[var(--radius)] overflow-hidden">
+      <div className="w-24 sm:w-28 shrink-0 rounded-r-[var(--radius)] overflow-hidden">
         {item.image ? (
-         <img src={item.image} alt={item.name} className="w-24 sm:w-28 h-full object-cover" />
+          <img src={item.image} alt={item.name} className="w-24 sm:w-28 h-full object-cover" />
         ) : (
           <div className="w-full h-full bg-[var(--orange-soft)] flex items-center justify-center">
             <GiChefToque size={32} className="text-[var(--orange)]" />
@@ -47,7 +52,7 @@ function MenuItemCard({ item }) {
         <div className="flex items-center justify-between">
           <h3 className="font-bold text-[var(--text)] mb-1">{item.name}</h3>
           <button
-            onClick={() => setActive((v) => !v)}
+            onClick={() => onToggle(item.id, !active)}
             className={`relative w-9 h-5 rounded-full transition mb-3 ${
               active ? "bg-[var(--orange)]" : "bg-gray-200"
             }`}
@@ -64,7 +69,10 @@ function MenuItemCard({ item }) {
         <div className="flex items-center justify-between">
           <p className="text-[var(--orange)] font-bold mb-3">{item.price} شيكل</p>
           <div className="flex gap-2">
-            <button className="w-8 h-8 rounded-full bg-red-50 text-[var(--danger)] flex items-center justify-center hover:bg-red-100 transition cursor-pointer">
+            <button
+              onClick={() => onDelete(item.id)}
+              className="w-8 h-8 rounded-full bg-red-50 text-[var(--danger)] flex items-center justify-center hover:bg-red-100 transition cursor-pointer"
+            >
               <FiTrash2 size={14} />
             </button>
             <button className="w-8 h-8 rounded-full bg-blue-50 text-[var(--blue)] flex items-center justify-center hover:bg-blue-100 transition cursor-pointer">
@@ -78,29 +86,52 @@ function MenuItemCard({ item }) {
 }
 
 export default function MenuPage() {
+  const { user, isFirebaseConfigured } = useAuth();
   const [activeCategory, setActiveCategory] = useState("grills");
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [items, setItems] = useState([]);
+  const [saving, setSaving] = useState(false);
+  const restaurantId = user?.restaurantId || "r1";
 
-  const handleAddItem = (newItem) => {
-    MENU_ITEMS.push(newItem);
+  useEffect(() => {
+    if (!isFirebaseConfigured || !restaurantId) return undefined;
+    return subscribeMenuItems(restaurantId, setItems);
+  }, [isFirebaseConfigured, restaurantId]);
+
+  const handleAddItem = async (payload) => {
+    if (!isFirebaseConfigured) return;
+    setSaving(true);
+    try {
+      await createMenuItem(restaurantId, payload);
+      setIsModalOpen(false);
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const activeItems = MENU_ITEMS.filter(
-    (item) => item.categoryId === activeCategory
-  );
+  const handleToggle = async (itemId, available) => {
+    if (!isFirebaseConfigured) return;
+    await toggleMenuItemAvailability(itemId, available);
+  };
 
-  const totalCount = MENU_ITEMS.length;
+  const handleDelete = async (itemId) => {
+    if (!isFirebaseConfigured) return;
+    await deleteMenuItem(itemId);
+  };
+
+  const activeItems = items.filter((item) => item.categoryId === activeCategory);
 
   return (
     <div className="p-4 sm:p-6 lg:p-8">
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 mb-6">
         <div className="order-1 sm:order-1 text-right">
           <h1 className="text-lg font-bold text-[var(--text)]">إدارة القائمة</h1>
-          <p className="text-sm text-[var(--muted)]">{totalCount} صنف</p>
+          <p className="text-sm text-[var(--muted)]">{items.length} صنف</p>
         </div>
         <button
           onClick={() => setIsModalOpen(true)}
-          className="order-2 sm:order-2 self-start inline-flex items-center gap-2 bg-[var(--orange)] hover:bg-[var(--orange-dark)] transition text-white text-sm font-medium px-4 py-2 rounded-full cursor-pointer"
+          disabled={!isFirebaseConfigured || saving}
+          className="order-2 sm:order-2 self-start inline-flex items-center gap-2 bg-[var(--orange)] hover:bg-[var(--orange-dark)] transition text-white text-sm font-medium px-4 py-2 rounded-full cursor-pointer disabled:opacity-60"
         >
           إضافة صنف
           <FiPlus size={16} />
@@ -112,14 +143,19 @@ export default function MenuPage() {
           categories={MENU_CATEGORIES}
           active={activeCategory}
           onChange={setActiveCategory}
-          items={MENU_ITEMS}
+          items={items}
         />
       </div>
 
       {activeItems.length > 0 ? (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {activeItems.map((item) => (
-            <MenuItemCard key={item.id} item={item} />
+            <MenuItemCard
+              key={item.id}
+              item={item}
+              onToggle={handleToggle}
+              onDelete={handleDelete}
+            />
           ))}
         </div>
       ) : (
@@ -132,6 +168,7 @@ export default function MenuPage() {
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         onAdd={handleAddItem}
+        loading={saving}
       />
     </div>
   );

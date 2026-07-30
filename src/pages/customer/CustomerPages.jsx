@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import {
@@ -14,6 +14,9 @@ import {
   RESTAURANTS,
 } from '../../data/mock'
 import { EmptyState, StatusBadge } from '../../components/ui'
+import { listRestaurants } from '../../services/restaurants'
+import { listMenuItems } from '../../services/menu'
+import { createOrder } from '../../services/orders'
 
 export function ModeSelectPage() {
   const { user } = useAuth()
@@ -149,12 +152,23 @@ function PlaceListing({
 }
 
 export function RestaurantsPage() {
-  const { user } = useAuth()
+  const { user, isFirebaseConfigured } = useAuth()
+  const [items, setItems] = useState(RESTAURANTS)
+
+  useEffect(() => {
+    if (!isFirebaseConfigured) return
+    listRestaurants()
+      .then((data) => {
+        if (data.length) setItems(data)
+      })
+      .catch(() => {})
+  }, [isFirebaseConfigured])
+
   return (
     <PlaceListing
       title="ماذا تشتهي اليوم؟"
       subtitle={`مرحبا، ${user?.name?.split(' ')[0] || 'أحمد'} 👋`}
-      items={RESTAURANTS}
+      items={items}
       categories={CATEGORIES}
       searchPlaceholder="ابحث عن مطعم موجود..."
       linkPrefix="/app/restaurant"
@@ -184,11 +198,29 @@ export function MallsPage() {
 
 export function RestaurantMenuPage() {
   const { id } = useParams()
-  const restaurant = RESTAURANTS.find((r) => r.id === id) || RESTAURANTS[0]
+  const { addToCart, isFirebaseConfigured } = useAuth()
+  const [restaurant, setRestaurant] = useState(
+    RESTAURANTS.find((r) => r.id === id) || RESTAURANTS[0]
+  )
+  const [menu, setMenu] = useState(MENU_ITEMS)
   const [cat, setCat] = useState('grills')
-  const { addToCart } = useAuth()
 
-  const items = MENU_ITEMS.filter(
+  useEffect(() => {
+    if (!isFirebaseConfigured) return
+    listRestaurants()
+      .then((data) => {
+        const found = data.find((r) => r.id === id)
+        if (found) setRestaurant(found)
+      })
+      .catch(() => {})
+    listMenuItems(id)
+      .then((data) => {
+        if (data.length) setMenu(data)
+      })
+      .catch(() => {})
+  }, [id, isFirebaseConfigured])
+
+  const items = menu.filter(
     (m) => m.restaurantId === restaurant.id && m.categoryId === cat
   )
 
@@ -223,7 +255,17 @@ export function RestaurantMenuPage() {
       <div className="list">
         {items.map((item) => (
           <div key={item.id} className="card menu-row">
-            <button className="add-btn" onClick={() => addToCart(item)} title="إضافة">
+            <button
+              className="add-btn"
+              onClick={() =>
+                addToCart({
+                  ...item,
+                  restaurantId: restaurant.id,
+                  restaurantName: restaurant.name,
+                })
+              }
+              title="إضافة"
+            >
               +
             </button>
             <div>
@@ -309,7 +351,40 @@ export function MallShopPage() {
 }
 
 export function CartPage() {
-  const { cart, updateQty, cartTotal, clearCart } = useAuth()
+  const { cart, updateQty, cartTotal, clearCart, user, isFirebaseConfigured } = useAuth()
+  const [submitting, setSubmitting] = useState(false)
+  const [message, setMessage] = useState('')
+
+  const restaurantId = cart[0]?.restaurantId || 'r1'
+  const restaurantName = cart[0]?.restaurantName || 'مطعم'
+
+  const placeOrder = async () => {
+    if (!isFirebaseConfigured || !user) return
+    setSubmitting(true)
+    setMessage('')
+    try {
+      await createOrder({
+        customerId: user.uid,
+        customer: { name: user.name, phone: user.phone },
+        restaurantId,
+        restaurantName,
+        items: cart.map((item) => ({
+          id: item.id,
+          name: item.name,
+          price: item.price,
+          qty: item.qty,
+        })),
+        total: cartTotal,
+        address: user.address,
+      })
+      clearCart()
+      setMessage('تم إرسال الطلب بنجاح')
+    } catch (err) {
+      setMessage(err.message || 'تعذر إرسال الطلب')
+    } finally {
+      setSubmitting(false)
+    }
+  }
 
   if (cart.length === 0) {
     return <EmptyState text="سلتك فارغة — تصفح المطاعم أو المولات وأضف أصنافاً" />
@@ -356,11 +431,18 @@ export function CartPage() {
           <button className="btn btn-ghost" onClick={clearCart}>
             تفريغ
           </button>
-          <Link className="btn btn-primary" to="/app/track">
-            إتمام الطلب
-          </Link>
+          {isFirebaseConfigured ? (
+            <button className="btn btn-primary" onClick={placeOrder} disabled={submitting}>
+              {submitting ? 'جارٍ الإرسال...' : 'إتمام الطلب'}
+            </button>
+          ) : (
+            <Link className="btn btn-primary" to="/app/track">
+              إتمام الطلب
+            </Link>
+          )}
         </div>
       </div>
+      {message && <p className="page-sub" style={{ marginTop: 12 }}>{message}</p>}
     </div>
   )
 }

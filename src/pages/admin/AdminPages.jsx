@@ -2,8 +2,22 @@ import { useState } from 'react'
 import { RESTAURANTS, SUBSCRIPTIONS } from '../../data/mock'
 import { StatusBadge } from '../../components/ui'
 import { useAuth } from '../../context/AuthContext'
+import { seedInitialDataViaFunction } from '../../services/admin'
 
 export function AdminDashboardPage() {
+  const { isFirebaseConfigured } = useAuth()
+  const [seedMsg, setSeedMsg] = useState('')
+
+  const runSeed = async () => {
+    setSeedMsg('')
+    try {
+      const result = await seedInitialDataViaFunction()
+      setSeedMsg(`تمت تهيئة البيانات: ${result.restaurants} مطاعم و ${result.menuItems} أصناف`)
+    } catch (err) {
+      setSeedMsg(err.message || 'فشلت تهيئة البيانات — تأكد من نشر Cloud Functions')
+    }
+  }
+
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'end' }}>
@@ -11,7 +25,13 @@ export function AdminDashboardPage() {
           <h2 className="page-title">لوحة التحكم العامة</h2>
           <p className="page-sub">الأربعاء، 15 يوليو 2026</p>
         </div>
+        {isFirebaseConfigured && (
+          <button className="btn btn-primary" type="button" onClick={runSeed}>
+            تهيئة بيانات Firebase
+          </button>
+        )}
       </div>
+      {seedMsg && <p className="page-sub">{seedMsg}</p>}
 
       <div className="stats">
         <div className="card stat">
