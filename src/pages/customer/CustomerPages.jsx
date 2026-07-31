@@ -37,24 +37,24 @@ import {
 } from '../../data/mock'
 
 import { AddToCartButton, EmptyState, StatusBadge } from '../../components/ui'
+import { Modal } from '../../components/Modal'
+import { PlaceListing } from './PlaceListing'
 import {
   FiHeadphones,
   FiHelpCircle,
   FiMail,
+  FiMapPin,
   FiMessageSquare,
   FiPhone,
   FiSend,
+  FiTag,
+  FiTruck,
+  FiUser,
 } from '../../components/icons'
 
 import { listRestaurants } from '../../services/restaurants'
 
 import { listMenuItems } from '../../services/menu'
-
-import { listMalls, listMallItems } from '../../services/malls'
-
-import { createOrder } from '../../services/orders'
-
-
 
 function deriveCategories(items, allCategories) {
 
@@ -63,294 +63,6 @@ function deriveCategories(items, allCategories) {
   const matched = allCategories.filter((c) => ids.includes(c.id))
 
   return matched.length ? matched : allCategories
-
-}
-
-
-
-function sortPlaces(list, sortBy) {
-
-  const copy = [...list]
-
-  if (sortBy === 'rating') return copy.sort((a, b) => b.rating - a.rating)
-
-  if (sortBy === 'fee') return copy.sort((a, b) => a.fee - b.fee)
-
-  if (sortBy === 'time') {
-
-    return copy.sort((a, b) => {
-
-      const aMin = parseInt(a.time, 10) || 999
-
-      const bMin = parseInt(b.time, 10) || 999
-
-      return aMin - bMin
-
-    })
-
-  }
-
-  return copy
-
-}
-
-
-
-function PlaceListing({
-
-  title,
-
-  subtitle,
-
-  items,
-
-  categories,
-
-  searchPlaceholder,
-
-  linkPrefix,
-
-  heroClass = 'orange-hero',
-
-  resultsLabel,
-
-  promo,
-
-  showBackLink = false,
-
-  backTo = '/app',
-
-  backLabel = '← العودة',
-
-}) {
-
-  const [category, setCategory] = useState('all')
-
-  const [query, setQuery] = useState('')
-
-  const [sortBy, setSortBy] = useState('rating')
-
-
-
-  const list = useMemo(() => {
-
-    const filtered = items.filter((r) => {
-
-      const byCat = category === 'all' || r.categoryId === category
-
-      const byQuery =
-
-        !query.trim() ||
-
-        r.name.includes(query.trim()) ||
-
-        r.category.includes(query.trim())
-
-      return byCat && byQuery
-
-    })
-
-    return sortPlaces(filtered, sortBy)
-
-  }, [items, category, query, sortBy])
-
-
-
-  return (
-
-    <div>
-
-      {showBackLink && (
-
-        <div className="section-head">
-
-          <Link to={backTo} className="back-link">
-
-            {backLabel}
-
-          </Link>
-
-        </div>
-
-      )}
-
-
-
-      <div className={heroClass}>
-
-        <div>{subtitle}</div>
-
-        <h1>{title}</h1>
-
-        <p>{resultsLabel}</p>
-
-      </div>
-
-
-
-      <div className="search-bar-card">
-
-        <span>🔍</span>
-
-        <input
-
-          placeholder={searchPlaceholder}
-
-          value={query}
-
-          onChange={(e) => setQuery(e.target.value)}
-
-        />
-
-        {query && (
-
-          <button className="btn btn-ghost" type="button" onClick={() => setQuery('')}>
-
-            مسح
-
-          </button>
-
-        )}
-
-      </div>
-
-
-
-      <div className="tabs">
-
-        {categories.map((c) => (
-
-          <button
-
-            key={c.id}
-
-            className={`tab${category === c.id ? ' active' : ''}`}
-
-            onClick={() => setCategory(c.id)}
-
-          >
-
-            {c.name}
-
-          </button>
-
-        ))}
-
-      </div>
-
-
-
-      {promo && <div className="promo">{promo}</div>}
-
-
-
-      <div className="section-head">
-
-        <strong>
-
-          {list.length} نتيجة — {query ? `نتائج البحث عن «${query}»` : 'القائمة الكاملة'}
-
-        </strong>
-
-        <div className="tabs" style={{ margin: 0 }}>
-
-          <button
-
-            className={`tab${sortBy === 'rating' ? ' active' : ''}`}
-
-            onClick={() => setSortBy('rating')}
-
-          >
-
-            الأعلى تقييماً
-
-          </button>
-
-          <button
-
-            className={`tab${sortBy === 'fee' ? ' active' : ''}`}
-
-            onClick={() => setSortBy('fee')}
-
-          >
-
-            أقل رسوم
-
-          </button>
-
-          <button
-
-            className={`tab${sortBy === 'time' ? ' active' : ''}`}
-
-            onClick={() => setSortBy('time')}
-
-          >
-
-            الأسرع
-
-          </button>
-
-        </div>
-
-      </div>
-
-
-
-      {list.length === 0 ? (
-
-        <EmptyState text="لا توجد نتائج مطابقة لبحثك" />
-
-      ) : (
-
-        <div className="restaurant-grid">
-
-          {list.map((r) => (
-
-            <Link
-
-              key={r.id}
-
-              to={`${linkPrefix}/${r.id}`}
-
-              className="card restaurant-card"
-
-            >
-
-              <img src={r.image} alt={r.name} />
-
-              <div className="body">
-
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-
-                  <strong>{r.name}</strong>
-
-                  {r.badge && <span className="badge badge-orange">{r.badge}</span>}
-
-                </div>
-
-                <div className="muted">{r.category}</div>
-
-                <div style={{ marginTop: 8 }}>
-
-                  ⭐ {r.rating} · ⏱ {r.time} · {r.fee} شيكل
-
-                </div>
-
-                <div className="muted">أدنى طلب: {r.minOrder} شيكل</div>
-
-              </div>
-
-            </Link>
-
-          ))}
-
-        </div>
-
-      )}
-
-    </div>
-
-  )
 
 }
 
@@ -383,8 +95,7 @@ function PlaceDetailPage({
   )
 
   const [cat, setCat] = useState(categories[0]?.id || '')
-
-
+  const [selectedItem, setSelectedItem] = useState(null)
 
   useEffect(() => {
 
@@ -470,45 +181,82 @@ function PlaceDetailPage({
 
 
 
-      <div className="list">
+      <div className="menu-grid">
 
         {filtered.map((item) => (
 
-          <div key={item.id} className="card menu-row">
-
-            <AddToCartButton onAdd={onAddToCart} item={item} />
-
-            <div>
-
-              <strong>{item.name}</strong>
-
-              <div className="muted">{item.description}</div>
-
-              <div style={{ color: 'var(--orange)', fontWeight: 800, marginTop: 6 }}>
-
-                {item.price} شيكل
-
-              </div>
-
+          <article
+            key={item.id}
+            className="card menu-card menu-card-tappable"
+            onClick={() => setSelectedItem(item)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                setSelectedItem(item)
+              }
+            }}
+            role="button"
+            tabIndex={0}
+          >
+            <div className="menu-card-media">
+              {item.image ? (
+                <img src={item.image} alt={item.name} />
+              ) : (
+                <div className="menu-thumb" />
+              )}
+              <AddToCartButton
+                onAdd={(cartItem, e) => {
+                  e?.stopPropagation?.()
+                  onAddToCart(cartItem)
+                }}
+                item={item}
+              />
             </div>
-
-            {item.image ? (
-
-              <img src={item.image} alt={item.name} />
-
-            ) : (
-
-              <div className="menu-thumb" />
-
-            )}
-
-          </div>
+            <div className="menu-card-body">
+              <strong className="menu-card-title">{item.name}</strong>
+              <p className="muted menu-card-desc">{item.description}</p>
+              <div className="menu-card-price">{item.price} شيكل</div>
+            </div>
+          </article>
 
         ))}
 
         {filtered.length === 0 && <EmptyState text="لا توجد أصناف في هذا التصنيف" />}
 
       </div>
+
+      <Modal
+        open={Boolean(selectedItem)}
+        onClose={() => setSelectedItem(null)}
+        title={selectedItem?.name}
+        className="item-modal"
+      >
+        {selectedItem && (
+          <div className="item-modal-content">
+            <div className="item-modal-media">
+              {selectedItem.image ? (
+                <img src={selectedItem.image} alt={selectedItem.name} />
+              ) : (
+                <div className="menu-thumb" />
+              )}
+            </div>
+            <p className="item-modal-desc">{selectedItem.description}</p>
+            <div className="item-modal-footer">
+              <strong className="item-modal-price">{selectedItem.price} شيكل</strong>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => {
+                  onAddToCart(selectedItem)
+                  setSelectedItem(null)
+                }}
+              >
+                إضافة للسلة
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
 
     </div>
 
@@ -576,27 +324,7 @@ export function RestaurantsPage() {
 
 export function MallsPage() {
 
-  const { user, isFirebaseConfigured } = useAuth()
-
-  const [items, setItems] = useState(MALLS)
-
-
-
-  useEffect(() => {
-
-    if (!isFirebaseConfigured) return
-
-    listMalls()
-
-      .then((data) => {
-
-        if (data.length) setItems(data)
-
-      })
-
-      .catch(() => {})
-
-  }, [isFirebaseConfigured])
+  const { user } = useAuth()
 
 
 
@@ -604,23 +332,23 @@ export function MallsPage() {
 
     <PlaceListing
 
-      title="تسوق من أفضل المولات"
+      title="الأسواق الغذائية"
 
       subtitle={`مرحبا، ${user?.name?.split(' ')[0] || 'أحمد'} 👋`}
 
-      items={items}
+      items={STORES}
 
-      categories={MALL_CATEGORIES}
+      categories={STORE_CATEGORIES}
 
-      searchPlaceholder="ابحث عن مول موجود..."
+      searchPlaceholder="ابحث عن سوق غذائي أو متجر خضار..."
 
       linkPrefix="/app/mall"
 
       heroClass="teal-hero"
 
-      resultsLabel="تصفح المولات والمتاجر وابحث بالاسم"
+      resultsLabel="تصفح البقالات والخضار والمواد الغذائية"
 
-      promo="عرض المولات: خصم على أول طلب تسوق هذا الأسبوع 🛍️"
+      promo="عروض الأسواق الغذائية: خصومات على الطلبات الأولى"
 
       showBackLink
 
@@ -646,23 +374,23 @@ export function StoresPage() {
 
     <PlaceListing
 
-      title="تسوق من المتاجر العامة"
+      title="متاجر الأزياء والمستلزمات"
 
       subtitle={`مرحبا، ${user?.name?.split(' ')[0] || 'أحمد'} 👋`}
 
-      items={STORES}
+      items={MALLS}
 
-      categories={STORE_CATEGORIES}
+      categories={MALL_CATEGORIES}
 
-      searchPlaceholder="ابحث عن متجر أو صيدلية..."
+      searchPlaceholder="ابحث عن متجر أزياء أو عطور أو مستلزمات..."
 
       linkPrefix="/app/store"
 
       heroClass="purple-hero"
 
-      resultsLabel="تصفح البقالات والصيدليات والمتاجر"
+      resultsLabel="تصفح متاجر الأزياء والعطور والمستلزمات والخدمات البيطرية"
 
-      promo="توصيل سريع من المتاجر القريبة خلال 30 دقيقة ⚡"
+      promo="متاجر مميزة: توصيل سريع للمنتجات المختارة"
 
       showBackLink
 
@@ -770,45 +498,11 @@ export function MallShopPage() {
 
   const { id } = useParams()
 
-  const { addToCart, isFirebaseConfigured } = useAuth()
+  const { addToCart } = useAuth()
 
-  const [mall, setMall] = useState(MALLS.find((m) => m.id === id) || MALLS[0])
+  const mall = STORES.find((s) => s.id === id) || STORES[0]
 
-  const [products, setProducts] = useState(
-
-    MALL_ITEMS.filter((m) => m.mallId === (id || 'mall1'))
-
-  )
-
-
-
-  useEffect(() => {
-
-    if (!isFirebaseConfigured) return
-
-    listMalls()
-
-      .then((data) => {
-
-        const found = data.find((m) => m.id === id)
-
-        if (found) setMall(found)
-
-      })
-
-      .catch(() => {})
-
-    listMallItems(id)
-
-      .then((data) => {
-
-        if (data.length) setProducts(data)
-
-      })
-
-      .catch(() => {})
-
-  }, [id, isFirebaseConfigured])
+  const products = STORE_ITEMS.filter((item) => item.storeId === mall.id)
 
 
 
@@ -822,11 +516,11 @@ export function MallShopPage() {
 
       backLabel="← رجوع للمولات"
 
-      allCategories={MALL_SHOP_CATEGORIES}
+      allCategories={STORE_SHOP_CATEGORIES}
 
       items={products}
 
-      placeKey="mallId"
+      placeKey="storeId"
 
       onAddToCart={(item) =>
 
@@ -856,9 +550,9 @@ export function StoreShopPage() {
 
   const { addToCart } = useAuth()
 
-  const store = STORES.find((s) => s.id === id) || STORES[0]
+  const store = MALLS.find((m) => m.id === id) || MALLS[0]
 
-  const products = STORE_ITEMS.filter((item) => item.storeId === store.id)
+  const products = MALL_ITEMS.filter((item) => item.mallId === store.id)
 
 
 
@@ -872,11 +566,11 @@ export function StoreShopPage() {
 
       backLabel="← رجوع للمتاجر"
 
-      allCategories={STORE_SHOP_CATEGORIES}
+      allCategories={MALL_SHOP_CATEGORIES}
 
       items={products}
 
-      placeKey="storeId"
+      placeKey="mallId"
 
       onAddToCart={(item) =>
 
@@ -893,200 +587,6 @@ export function StoreShopPage() {
       }
 
     />
-
-  )
-
-}
-
-
-
-export function CartPage() {
-
-  const { cart, updateQty, cartTotal, clearCart, user, isFirebaseConfigured } = useAuth()
-
-  const [submitting, setSubmitting] = useState(false)
-
-  const [message, setMessage] = useState('')
-
-
-
-  const restaurantId = cart[0]?.restaurantId || 'r1'
-
-  const restaurantName = cart[0]?.restaurantName || 'مطعم'
-
-
-
-  const placeOrder = async () => {
-
-    if (!isFirebaseConfigured || !user) return
-
-    setSubmitting(true)
-
-    setMessage('')
-
-    try {
-
-      await createOrder({
-
-        customerId: user.uid,
-
-        customer: { name: user.name, phone: user.phone },
-
-        restaurantId,
-
-        restaurantName,
-
-        items: cart.map((item) => ({
-
-          id: item.id,
-
-          name: item.name,
-
-          price: item.price,
-
-          qty: item.qty,
-
-        })),
-
-        total: cartTotal,
-
-        address: user.address,
-
-      })
-
-      clearCart()
-
-      setMessage('تم إرسال الطلب بنجاح')
-
-    } catch (err) {
-
-      setMessage(err.message || 'تعذر إرسال الطلب')
-
-    } finally {
-
-      setSubmitting(false)
-
-    }
-
-  }
-
-
-
-  if (cart.length === 0) {
-
-    return <EmptyState text="سلتك فارغة — تصفح المطاعم أو المولات أو المتاجر وأضف أصنافاً" />
-
-  }
-
-
-
-  return (
-
-    <div>
-
-      <h2 className="page-title">السلة</h2>
-
-      <div className="list">
-
-        {cart.map((item) => (
-
-          <div key={item.id} className="card menu-row">
-
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-
-              <button className="btn btn-ghost" onClick={() => updateQty(item.id, item.qty - 1)}>
-
-                −
-
-              </button>
-
-              <strong>{item.qty}</strong>
-
-              <button className="btn btn-ghost" onClick={() => updateQty(item.id, item.qty + 1)}>
-
-                +
-
-              </button>
-
-            </div>
-
-            <div>
-
-              <strong>{item.name}</strong>
-
-              <div className="muted">{item.price} شيكل للوحدة</div>
-
-            </div>
-
-            <strong style={{ color: 'var(--orange)' }}>{item.price * item.qty} شيكل</strong>
-
-          </div>
-
-        ))}
-
-      </div>
-
-      <div
-
-        className="card"
-
-        style={{
-
-          marginTop: 16,
-
-          padding: 16,
-
-          display: 'flex',
-
-          justifyContent: 'space-between',
-
-          alignItems: 'center',
-
-        }}
-
-      >
-
-        <div>
-
-          <div className="muted">الإجمالي</div>
-
-          <strong style={{ fontSize: 24, color: 'var(--orange)' }}>{cartTotal} شيكل</strong>
-
-        </div>
-
-        <div style={{ display: 'flex', gap: 10 }}>
-
-          <button className="btn btn-ghost" onClick={clearCart}>
-
-            تفريغ
-
-          </button>
-
-          {isFirebaseConfigured ? (
-
-            <button className="btn btn-primary" onClick={placeOrder} disabled={submitting}>
-
-              {submitting ? 'جارٍ الإرسال...' : 'إتمام الطلب'}
-
-            </button>
-
-          ) : (
-
-            <Link className="btn btn-primary" to="/app/track">
-
-              إتمام الطلب
-
-            </Link>
-
-          )}
-
-        </div>
-
-      </div>
-
-      {message && <p className="page-sub" style={{ marginTop: 12 }}>{message}</p>}
-
-    </div>
 
   )
 

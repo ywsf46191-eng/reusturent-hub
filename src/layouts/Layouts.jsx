@@ -1,16 +1,47 @@
+import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { FiBell } from 'react-icons/fi'
+import { FiBell, FiMenu, FiX } from 'react-icons/fi'
 import { useAuth } from '../context/AuthContext'
 import { IconBox, Logo } from '../components/ui'
 import { FloatingCartButton } from '../components/FloatingCartButton'
+import { AnimatedBackground } from '../components/AnimatedBackground'
+import { Modal } from '../components/Modal'
 import { NavIcons } from '../components/icons'
+import { CartPage } from '../pages/customer/CartPage'
 
-function NavItem({ to, end, icon: Icon, label }) {
+function useSidebar() {
+  const [open, setOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(min-width: 1024px)').matches : true
+  )
+
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1024px)')
+    const sync = (event) => setOpen(event.matches)
+    sync(mq)
+    mq.addEventListener('change', sync)
+    return () => mq.removeEventListener('change', sync)
+  }, [])
+
+  const closeIfMobile = () => {
+    if (window.matchMedia('(max-width: 1023px)').matches) setOpen(false)
+  }
+
+  return {
+    open,
+    toggle: () => setOpen((value) => !value),
+    close: () => setOpen(false),
+    closeIfMobile,
+    shellClass: open ? ' sidebar-open' : ' sidebar-closed',
+  }
+}
+
+function NavItem({ to, end, icon: Icon, label, onNavigate }) {
   return (
     <NavLink
       to={to}
       end={end}
       className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}
+      onClick={onNavigate}
     >
       <IconBox icon={Icon} className="nav-icon-box" />
       <span className="nav-label">{label}</span>
@@ -18,10 +49,44 @@ function NavItem({ to, end, icon: Icon, label }) {
   )
 }
 
+function SidebarPanel({ links, user, roleLabel, onLogout, onNavigate }) {
+  return (
+    <>
+      <div className="sidebar-top">
+        <Logo />
+      </div>
+      <nav className="sidebar-nav" aria-label="التنقل الرئيسي">
+        {links.map((l) => (
+          <NavItem key={l.to} {...l} onNavigate={onNavigate} />
+        ))}
+      </nav>
+      <div className="sidebar-bottom">
+        <button
+          type="button"
+          className="nav-item nav-item-logout"
+          onClick={onLogout}
+        >
+          <IconBox icon={NavIcons.logout} className="nav-icon-box nav-icon-box-logout" />
+          <span className="nav-label">تسجيل الخروج</span>
+        </button>
+        <div className="sidebar-footer">
+          <div className="avatar">{(user?.name || 'أ')[0]}</div>
+          <div className="sidebar-footer-text">
+            <strong>{user?.name || 'مستخدم'}</strong>
+            <div className="muted">{roleLabel}</div>
+          </div>
+        </div>
+      </div>
+    </>
+  )
+}
+
 export function CustomerLayout() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
+  const sidebar = useSidebar()
+  const [cartOpen, setCartOpen] = useState(false)
   const isMalls =
     location.pathname.startsWith('/app/malls') ||
     location.pathname.startsWith('/app/mall/')
@@ -33,56 +98,80 @@ export function CustomerLayout() {
     { to: '/app', label: 'المطاعم', icon: NavIcons.restaurants, end: true },
     { to: '/app/malls', label: 'المولات', icon: NavIcons.malls, end: false },
     { to: '/app/stores', label: 'المتاجر', icon: NavIcons.stores, end: false },
-    { to: '/app/cart', label: 'السلة', icon: NavIcons.cart },
-    { to: '/app/track', label: 'تتبع الطلب', icon: NavIcons.track },
     { to: '/app/account', label: 'حسابي', icon: NavIcons.account },
     { to: '/app/notifications', label: 'الإشعارات', icon: NavIcons.notifications },
     { to: '/app/support', label: 'الدعم', icon: NavIcons.support },
   ]
 
+  const handleLogout = async () => {
+    await logout()
+    navigate('/login')
+  }
+
+  useEffect(() => {
+    if (location.pathname.startsWith('/app/cart')) {
+      navigate('/app', { replace: true })
+    }
+    setCartOpen(false)
+  }, [location.pathname, navigate])
+
   return (
-    <div className={`app-shell${isMalls ? ' theme-malls' : ''}${isStores ? ' theme-stores' : ''}`}>
-      <main className="main">
-        <div className="topbar">
-          <div className="icon-row">
-            <button
-              type="button"
-              className="icon-btn icon-btn-framed"
-              onClick={() => navigate('/app/notifications')}
-              title="الإشعارات"
-              aria-label="الإشعارات"
-            >
-              <FiBell size={18} aria-hidden />
-            </button>
+    <div
+      className={`app-shell${sidebar.shellClass}${isMalls ? ' theme-malls' : ''}${isStores ? ' theme-stores' : ''}`}
+    >
+      <main className="main main-with-ambient">
+        <AnimatedBackground />
+        <div className="main-content">
+          <div className="topbar">
+            <div className="icon-row">
+              <button
+                type="button"
+                className="icon-btn icon-btn-framed sidebar-toggle"
+                onClick={sidebar.toggle}
+                aria-label={sidebar.open ? 'إخفاء القائمة' : 'إظهار القائمة'}
+                aria-expanded={sidebar.open}
+              >
+                {sidebar.open ? <FiX aria-hidden /> : <FiMenu aria-hidden />}
+              </button>
+              <button
+                type="button"
+                className="icon-btn icon-btn-framed"
+                onClick={() => navigate('/app/notifications')}
+                title="الإشعارات"
+                aria-label="الإشعارات"
+              >
+                <FiBell aria-hidden />
+              </button>
+            </div>
+            <Logo compact />
           </div>
-          <Logo />
+          <Outlet />
         </div>
-        <Outlet />
-        <FloatingCartButton />
       </main>
+      <FloatingCartButton onOpen={() => setCartOpen(true)} />
+      <Modal
+        open={cartOpen}
+        onClose={() => setCartOpen(false)}
+        title={'\u0627\u0644\u0633\u0644\u0629'}
+        className="cart-modal"
+      >
+        <CartPage inModal onClose={() => setCartOpen(false)} />
+      </Modal>
+      <button
+        type="button"
+        className="sidebar-backdrop"
+        aria-label="إغلاق القائمة"
+        onClick={sidebar.close}
+        tabIndex={sidebar.open ? 0 : -1}
+      />
       <aside className="sidebar">
-        <Logo />
-        {links.map((l) => (
-          <NavItem key={l.to} {...l} />
-        ))}
-        <button
-          type="button"
-          className="nav-item"
-          onClick={async () => {
-            await logout()
-            navigate('/login')
-          }}
-        >
-          <IconBox icon={NavIcons.logout} className="nav-icon-box" />
-          <span className="nav-label">تسجيل الخروج</span>
-        </button>
-        <div className="sidebar-footer">
-          <div className="avatar">{(user?.name || 'أ')[0]}</div>
-          <div>
-            <strong>{user?.name || 'مستخدم'}</strong>
-            <div className="muted">عميل</div>
-          </div>
-        </div>
+        <SidebarPanel
+          links={links}
+          user={user}
+          roleLabel="عميل"
+          onLogout={handleLogout}
+          onNavigate={sidebar.closeIfMobile}
+        />
       </aside>
     </div>
   )
@@ -91,41 +180,50 @@ export function CustomerLayout() {
 function PortalLayout({ links, roleLabel, className }) {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
+  const sidebar = useSidebar()
+
+  const handleLogout = async () => {
+    await logout()
+    navigate('/login')
+  }
 
   return (
-    <div className={`app-shell ${className}`}>
+    <div className={`app-shell ${className}${sidebar.shellClass}`}>
       <main className="main">
         <div className="topbar">
-          <button type="button" className="icon-btn icon-btn-framed" title="الإشعارات" aria-label="الإشعارات">
-            <FiBell size={18} aria-hidden />
-          </button>
-          <Logo />
+          <div className="icon-row">
+            <button
+              type="button"
+              className="icon-btn icon-btn-framed sidebar-toggle"
+              onClick={sidebar.toggle}
+              aria-label={sidebar.open ? 'إخفاء القائمة' : 'إظهار القائمة'}
+              aria-expanded={sidebar.open}
+            >
+              {sidebar.open ? <FiX aria-hidden /> : <FiMenu aria-hidden />}
+            </button>
+            <button type="button" className="icon-btn icon-btn-framed" title="الإشعارات" aria-label="الإشعارات">
+              <FiBell aria-hidden />
+            </button>
+          </div>
+          <Logo compact />
         </div>
         <Outlet />
       </main>
+      <button
+        type="button"
+        className="sidebar-backdrop"
+        aria-label="إغلاق القائمة"
+        onClick={sidebar.close}
+        tabIndex={sidebar.open ? 0 : -1}
+      />
       <aside className="sidebar">
-        <Logo />
-        {links.map((l) => (
-          <NavItem key={l.to} {...l} />
-        ))}
-        <button
-          type="button"
-          className="nav-item"
-          onClick={async () => {
-            await logout()
-            navigate('/login')
-          }}
-        >
-          <IconBox icon={NavIcons.logout} className="nav-icon-box" />
-          <span className="nav-label">تسجيل الخروج</span>
-        </button>
-        <div className="sidebar-footer">
-          <div className="avatar">{(user?.name || 'أ')[0]}</div>
-          <div>
-            <strong>{user?.name || 'أحمد السعيد'}</strong>
-            <div className="muted">{roleLabel}</div>
-          </div>
-        </div>
+        <SidebarPanel
+          links={links}
+          user={user}
+          roleLabel={roleLabel}
+          onLogout={handleLogout}
+          onNavigate={sidebar.closeIfMobile}
+        />
       </aside>
     </div>
   )

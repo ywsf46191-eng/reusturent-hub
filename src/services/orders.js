@@ -58,7 +58,20 @@ export async function listRestaurantOrders(restaurantId) {
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }))
 }
 
-export async function createOrder({ customerId, customer, restaurantId, restaurantName, items, total, address }) {
+export async function createOrder({
+  customerId,
+  customer,
+  restaurantId,
+  restaurantName,
+  items,
+  subtotal,
+  deliveryFee = 0,
+  discount = 0,
+  discountCode = '',
+  total,
+  address,
+  notes = '',
+}) {
   const db = requireDb()
   const docRef = await addDoc(collection(db, 'orders'), {
     customerId,
@@ -67,6 +80,11 @@ export async function createOrder({ customerId, customer, restaurantId, restaura
     restaurantId,
     restaurantName,
     items,
+    subtotal: Number(subtotal ?? total),
+    deliveryFee: Number(deliveryFee) || 0,
+    discount: Number(discount) || 0,
+    discountCode: discountCode || '',
+    notes: notes || '',
     total: Number(total),
     address: address || '',
     status: ORDER_STATUS.new,

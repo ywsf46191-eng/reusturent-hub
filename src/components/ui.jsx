@@ -51,9 +51,10 @@ export function EmptyState({ text = 'لا توجد بيانات حالياً' })
 export function AddToCartButton({ onAdd, item, label = '+' }) {
   const [popping, setPopping] = useState(false)
 
-  const handleClick = () => {
+  const handleClick = (e) => {
+    e.stopPropagation()
     setPopping(true)
-    onAdd(item)
+    onAdd(item, e)
     window.setTimeout(() => setPopping(false), 450)
   }
 
