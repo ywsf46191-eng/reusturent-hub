@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { pathForRole, useAuth } from '../../context/AuthContext'
+import { FiEye, FiEyeOff } from 'react-icons/fi'
 
 export default function RegisterPage() {
   const { register, loginWithGoogle, loginWithFacebook, isFirebaseConfigured } = useAuth()
@@ -16,6 +17,7 @@ export default function RegisterPage() {
   })
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [showPassword, setShowPassword] = useState(false)
 
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }))
 
@@ -72,19 +74,41 @@ export default function RegisterPage() {
             ['address', 'العنوان بالتفصيل'],
           ].map(([key, label]) => (
             <div className="field" key={key}>
-              <label>{label}</label>
-              <input
-                type={key === 'password' ? 'password' : 'text'}
-                value={form[key]}
-                onChange={set(key)}
-                required
-              />
+              <label style={{ color: '#ffff' }}>{label}</label>
+              {key === 'password' ? (
+                <div className="relative">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    value={form[key]}
+                    onChange={set(key)}
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    className="absolute inset-y-0 left-3 flex items-center text-gray-500 hover:text-gray-700"
+                    tabIndex={-1}
+                  >
+                    {showPassword ? <FiEyeOff size={20} /> : <FiEye size={20} />}
+                  </button>
+                </div>
+              ) : (
+                <input
+                  type="text"
+                  value={form[key]}
+                  onChange={set(key)}
+                  required
+                />
+              )}
             </div>
           ))}
 
           {error && <p style={{ color: '#fca5a5' }}>{error}</p>}
 
-          <button className="auth-btn" disabled={loading}>
+          <button
+            className={`auth-btn ${loading ? 'opacity-60 cursor-not-allowed' : ''}`}
+            disabled={loading}
+          >
             {loading ? 'جارٍ الإنشاء...' : 'انشاء حساب عميل'}
           </button>
 

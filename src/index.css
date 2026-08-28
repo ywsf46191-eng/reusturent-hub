@@ -88,7 +88,6 @@ textarea {
   font: inherit;
 }
 
-
 .app-shell {
   /* يثبت القائمة يمين الشاشة حتى مع RTL */
   direction: ltr;
@@ -1248,6 +1247,9 @@ textarea {
   height: 38px;
   flex-shrink: 0;
   box-shadow: 0 4px 12px rgba(240, 122, 26, 0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .menu-card-body {
@@ -1476,7 +1478,7 @@ textarea {
 
 @media (max-width: 640px) {
   .floating-cart {
-    inset-inline-start: 16px;
+    inset-inline-end: 16px;
     bottom: 16px;
     padding: 14px 18px;
     gap: 10px;
