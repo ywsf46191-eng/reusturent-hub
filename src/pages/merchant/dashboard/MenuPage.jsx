@@ -9,7 +9,9 @@ import {
   deleteMenuItem,
   subscribeMenuItems,
   toggleMenuItemAvailability,
+  updateMenuItem,
 } from "../../../services/menu";
+import { availabilityLabel } from "../../../utils/availability";
 
 function CategoryTabs({ categories, active, onChange, items }) {
   return (
@@ -34,7 +36,7 @@ function CategoryTabs({ categories, active, onChange, items }) {
   );
 }
 
-function MenuItemCard({ item, onToggle, onDelete }) {
+function MenuItemCard({ item, onToggle, onDelete, onEdit }) {
   const active = item.available !== false;
 
   return (
@@ -65,7 +67,8 @@ function MenuItemCard({ item, onToggle, onDelete }) {
             />
           </button>
         </div>
-        <p className="text-xs text-[var(--muted)] mb-2 line-clamp-2">{item.description}</p>
+        <p className="text-xs text-[var(--muted)] mb-1 line-clamp-2">{item.description}</p>
+        <p className="text-xs text-[var(--muted)] mb-2">{availabilityLabel(item)}</p>
         <div className="flex items-center justify-between">
           <p className="text-[var(--orange)] font-bold mb-3">{item.price} شيكل</p>
           <div className="flex gap-2">
@@ -75,7 +78,10 @@ function MenuItemCard({ item, onToggle, onDelete }) {
             >
               <FiTrash2 size={14} />
             </button>
-            <button className="w-8 h-8 rounded-full bg-blue-50 text-[var(--blue)] flex items-center justify-center hover:bg-blue-100 transition cursor-pointer">
+            <button
+              onClick={() => onEdit(item)}
+              className="w-8 h-8 rounded-full bg-blue-50 text-[var(--blue)] flex items-center justify-center hover:bg-blue-100 transition cursor-pointer"
+            >
               <FiEdit2 size={14} />
             </button>
           </div>
@@ -89,6 +95,7 @@ export default function MenuPage() {
   const { user, isFirebaseConfigured } = useAuth();
   const [activeCategory, setActiveCategory] = useState("grills");
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editing, setEditing] = useState(null);
   const [items, setItems] = useState([]);
   const [saving, setSaving] = useState(false);
   const restaurantId = user?.restaurantId || "r1";
@@ -98,12 +105,26 @@ export default function MenuPage() {
     return subscribeMenuItems(restaurantId, setItems);
   }, [isFirebaseConfigured, restaurantId]);
 
-  const handleAddItem = async (payload) => {
+  const handleSave = async (payload) => {
     if (!isFirebaseConfigured) return;
     setSaving(true);
     try {
-      await createMenuItem(restaurantId, payload);
+      if (payload.id) {
+        await updateMenuItem(payload.id, {
+          name: payload.name,
+          description: payload.description,
+          price: payload.price,
+          categoryId: payload.categoryId,
+          availableFrom: payload.availableFrom || "",
+          availableTo: payload.availableTo || "",
+          imageFile: payload.imageFile,
+          restaurantId,
+        });
+      } else {
+        await createMenuItem(restaurantId, payload);
+      }
       setIsModalOpen(false);
+      setEditing(null);
     } finally {
       setSaving(false);
     }
@@ -129,7 +150,10 @@ export default function MenuPage() {
           <p className="text-sm text-[var(--muted)]">{items.length} صنف</p>
         </div>
         <button
-          onClick={() => setIsModalOpen(true)}
+          onClick={() => {
+            setEditing(null);
+            setIsModalOpen(true);
+          }}
           disabled={!isFirebaseConfigured || saving}
           className="order-2 sm:order-2 self-start inline-flex items-center gap-2 bg-[var(--orange)] hover:bg-[var(--orange-dark)] transition text-white text-sm font-medium px-4 py-2 rounded-full cursor-pointer disabled:opacity-60"
         >
@@ -155,6 +179,10 @@ export default function MenuPage() {
               item={item}
               onToggle={handleToggle}
               onDelete={handleDelete}
+              onEdit={(row) => {
+                setEditing(row);
+                setIsModalOpen(true);
+              }}
             />
           ))}
         </div>
@@ -166,9 +194,13 @@ export default function MenuPage() {
 
       <AddItemModal
         isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        onAdd={handleAddItem}
+        onClose={() => {
+          setIsModalOpen(false);
+          setEditing(null);
+        }}
+        onSave={handleSave}
         loading={saving}
+        initialItem={editing}
       />
     </div>
   );

@@ -13,6 +13,7 @@ import OrdersPage from './pages/merchant/dashboard/OrdersPage'
  import MenuPage from './pages/merchant/dashboard/MenuPage'
  import SubscriptionPage from './pages/merchant/dashboard/SubscriptionPage'
  import ReviewsPage from './pages/merchant/dashboard/ReviewsPage'
+ import PaymentSettingsPage from './pages/merchant/dashboard/PaymentSettingsPage'
 import {
   AccountPage,
   MallShopPage,
@@ -70,7 +71,7 @@ function Landing() {
   const { user } = useAuth()
   if (!user) return <Navigate to="/login" replace />
   if (user.role === 'admin') return <Navigate to="/admin" replace />
-  if (user.role === 'restaurant') return <Navigate to="/merchant" replace />
+  if (user.role === 'restaurant') return <Navigate to="/restaurant" replace />
   if (user.role === 'delivery') return <Navigate to="/delivery" replace />
   return <Navigate to="/app" replace />
 }
@@ -102,12 +103,14 @@ export default function App() {
         <Route path="/merchant" element={<MerchantLayout />}>
           <Route index element={<OrdersPage />} />
           <Route path="menu" element={<MenuPage />} />
+          <Route path="payments" element={<PaymentSettingsPage />} />
           <Route path="subscription" element={<SubscriptionPage />} />
           <Route path="reviews" element={<ReviewsPage />} />
         </Route>
         <Route path="/restaurant" element={<RestaurantLayout />}>
           <Route index element={<RestaurantOrdersPage />} />
           <Route path="menu" element={<RestaurantMenuManagePage />} />
+          <Route path="payments" element={<PaymentSettingsPage />} />
           <Route path="subscription" element={<RestaurantSubscriptionPage />} />
           <Route path="reviews" element={<RestaurantReviewsPage />} />
         </Route>

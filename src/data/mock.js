@@ -3,14 +3,10 @@ import tikkaImg from '../assets/tikka.png'
 
 export const CATEGORIES = [
   { id: 'all', name: 'الكل' },
-  { id: 'grills', name: 'مشويات' },
-  { id: 'burger', name: 'برغر' },
-  { id: 'pizza', name: 'بيتزا' },
-  { id: 'drinks', name: 'مشروبات' },
-  { id: 'grocery', name: 'بقالة' },
-  { id: 'pharmacy', name: 'صيدلية' },
-  { id: 'sushi', name: 'سوشي' },
-  { id: 'bakery', name: 'مخبوزات' },
+  { id: 'eastern', name: 'أكل شرقي' },
+  { id: 'western', name: 'أكل غربي' },
+  { id: 'seafood', name: 'مأكولات بحرية' },
+  { id: 'mixed', name: 'متنوع' },
 ]
 
 export const MENU_CATEGORIES = [
@@ -24,54 +20,138 @@ export const RESTAURANTS = [
   {
     id: 'r1',
     name: 'مطعم الأصيل',
-    category: 'مشويات',
-    categoryId: 'grills',
+    category: 'أكل شرقي',
+    categoryId: 'eastern',
+    cuisineType: 'eastern',
     rating: 4.8,
     time: '30-45 دقيقة',
     fee: 10,
     minOrder: 50,
-    badge: 'خصم 20%',
+    badge: null,
+    logoUrl:
+      'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=400&q=80',
     image:
       'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=800&q=80',
+    paymentInfo: {
+      enableTransfer: true,
+      enableJawwal: true,
+      enablePalPay: true,
+      transfer: {
+        accountName: 'مطعم الأصيل',
+        phone: '0599001122',
+        barcodeUrl: '',
+      },
+      jawwal: {
+        accountName: 'مطعم الأصيل — جوال بي',
+        phone: '0599001122',
+        barcodeUrl: '',
+      },
+      palpay: {
+        accountName: 'مطعم الأصيل — بال بي',
+        phone: '0599001133',
+        barcodeUrl: '',
+      },
+    },
   },
   {
     id: 'r2',
-    name: 'برغر برايم',
-    category: 'برغر',
-    categoryId: 'burger',
+    name: 'مطعم التاج',
+    category: 'أكل غربي',
+    categoryId: 'western',
+    cuisineType: 'western',
     rating: 4.6,
     time: '25-40 دقيقة',
     fee: 8,
     minOrder: 40,
     badge: null,
+    logoUrl:
+      'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=400&q=80',
     image:
-      'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=800&q=80',
+      'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=800&q=80',
+    paymentInfo: {
+      enableTransfer: true,
+      enableJawwal: false,
+      enablePalPay: true,
+      transfer: {
+        accountName: 'مطعم التاج',
+        phone: '0598112233',
+        barcodeUrl: '',
+      },
+      jawwal: { accountName: '', phone: '', barcodeUrl: '' },
+      palpay: {
+        accountName: 'مطعم التاج — بال بي',
+        phone: '0598112244',
+        barcodeUrl: '',
+      },
+    },
   },
   {
     id: 'r3',
-    name: 'بيتزا روما',
-    category: 'بيتزا',
-    categoryId: 'pizza',
+    name: 'مطعم ضيافة الشام',
+    category: 'أكل شرقي',
+    categoryId: 'eastern',
+    cuisineType: 'eastern',
     rating: 4.7,
     time: '35-50 دقيقة',
     fee: 12,
     minOrder: 45,
-    badge: 'وجبة مجانية',
+    badge: null,
+    logoUrl:
+      'https://images.unsplash.com/photo-1414235077428-338989a2e8c0?w=400&q=80',
     image:
-      'https://images.unsplash.com/photo-1513104890138-7c749659a591?w=800&q=80',
+      'https://images.unsplash.com/photo-1414235077428-338989a2e8c0?w=800&q=80',
+    paymentInfo: {
+      enableTransfer: true,
+      enableJawwal: true,
+      enablePalPay: false,
+      transfer: {
+        accountName: 'ضيافة الشام',
+        phone: '0599223344',
+        barcodeUrl: '',
+      },
+      jawwal: {
+        accountName: 'ضيافة الشام — جوال بي',
+        phone: '0599223344',
+        barcodeUrl: '',
+      },
+      palpay: { accountName: '', phone: '', barcodeUrl: '' },
+    },
   },
   {
     id: 'r4',
-    name: 'سوشي الياباني',
-    category: 'سوشي',
-    categoryId: 'sushi',
+    name: 'مطعم نسمة البحر',
+    category: 'مأكولات بحرية',
+    categoryId: 'seafood',
+    cuisineType: 'seafood',
     rating: 4.9,
     time: '40-55 دقيقة',
     fee: 15,
     minOrder: 60,
     badge: null,
+    logoUrl:
+      'https://images.unsplash.com/photo-1559339352-11d035aa65de?w=400&q=80',
     image:
-      'https://images.unsplash.com/photo-1579871494447-9811cf80d66c?w=800&q=80',
+      'https://images.unsplash.com/photo-1559339352-11d035aa65de?w=800&q=80',
+    paymentInfo: {
+      enableTransfer: true,
+      enableJawwal: true,
+      enablePalPay: true,
+      transfer: {
+        accountName: 'نسمة البحر',
+        phone: '0599445566',
+        barcodeUrl: '',
+      },
+      jawwal: {
+        accountName: 'نسمة البحر — جوال بي',
+        phone: '0599445566',
+        barcodeUrl: '',
+      },
+      palpay: {
+        accountName: 'نسمة البحر — بال بي',
+        phone: '0599445577',
+        barcodeUrl: '',
+      },
+    },
   },
 ]
 
@@ -152,6 +232,129 @@ export const MENU_ITEMS = [
     price: 28,
     image:
       'https://images.unsplash.com/photo-1571115177098-24ec42ed204d?w=400&q=80',
+  },
+  // مطعم التاج
+  {
+    id: 'm9',
+    restaurantId: 'r2',
+    categoryId: 'grills',
+    name: 'برغر كلاسيك',
+    description: 'لحم طازج مع جبن وخضار',
+    price: 42,
+    image:
+      'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=400&q=80',
+  },
+  {
+    id: 'm10',
+    restaurantId: 'r2',
+    categoryId: 'grills',
+    name: 'برغر دبل',
+    description: 'قطعتان لحم مع صوص خاص',
+    price: 55,
+    image:
+      'https://images.unsplash.com/photo-1550547660-d9450f859349?w=400&q=80',
+  },
+  {
+    id: 'm11',
+    restaurantId: 'r2',
+    categoryId: 'sides',
+    name: 'بطاطس مقلية',
+    description: 'بطاطس مقرمشة',
+    price: 15,
+    image:
+      'https://images.unsplash.com/photo-1573080496219-bb080dd4f877?w=400&q=80',
+  },
+  {
+    id: 'm12',
+    restaurantId: 'r2',
+    categoryId: 'drinks',
+    name: 'كولا',
+    description: 'مشروب غازي بارد',
+    price: 8,
+    image:
+      'https://images.unsplash.com/photo-1622483767028-3f66f32aef97?w=400&q=80',
+  },
+  // مطعم ضيافة الشام
+  {
+    id: 'm13',
+    restaurantId: 'r3',
+    categoryId: 'grills',
+    name: 'بيتزا مارغريتا',
+    description: 'صلصة طماطم وجبن موزاريلا',
+    price: 48,
+    image:
+      'https://images.unsplash.com/photo-1513104890138-7c749659a591?w=400&q=80',
+  },
+  {
+    id: 'm14',
+    restaurantId: 'r3',
+    categoryId: 'grills',
+    name: 'بيتزا خضار',
+    description: 'خضار مشكلة مع جبن',
+    price: 52,
+    image:
+      'https://images.unsplash.com/photo-1574071318508-1cdbab80d002?w=400&q=80',
+  },
+  {
+    id: 'm15',
+    restaurantId: 'r3',
+    categoryId: 'sides',
+    name: 'ثوم بالزيت',
+    description: 'خبز ثوم طازج',
+    price: 14,
+    image:
+      'https://images.unsplash.com/photo-1573140247632-f8fd74997d5c?w=400&q=80',
+  },
+  {
+    id: 'm16',
+    restaurantId: 'r3',
+    categoryId: 'drinks',
+    name: 'عصير برتقال',
+    description: 'عصير طازج',
+    price: 12,
+    image:
+      'https://images.unsplash.com/photo-1621506289937-a8e4df240d0b?w=400&q=80',
+  },
+  // مطعم نسمة البحر
+  {
+    id: 'm17',
+    restaurantId: 'r4',
+    categoryId: 'grills',
+    name: 'سوشي رول',
+    description: 'رول سلمون وأفوكادو',
+    price: 65,
+    image:
+      'https://images.unsplash.com/photo-1579871494447-9811cf80d66c?w=400&q=80',
+  },
+  {
+    id: 'm18',
+    restaurantId: 'r4',
+    categoryId: 'grills',
+    name: 'نغيري سلمون',
+    description: 'قطع سلمون طازج على أرز',
+    price: 70,
+    image:
+      'https://images.unsplash.com/photo-1617196034796-73dfa7b1fd56?w=400&q=80',
+  },
+  {
+    id: 'm19',
+    restaurantId: 'r4',
+    categoryId: 'sides',
+    name: 'إيدامامي',
+    description: 'فول الصويا المملح',
+    price: 18,
+    image:
+      'https://images.unsplash.com/photo-1604908176997-125f25cc6f3d?w=400&q=80',
+  },
+  {
+    id: 'm20',
+    restaurantId: 'r4',
+    categoryId: 'drinks',
+    name: 'شاي أخضر',
+    description: 'شاي ياباني ساخن',
+    price: 10,
+    image:
+      'https://images.unsplash.com/photo-1564890369471-c4ca023f9af4?w=400&q=80',
   },
 ]
 
@@ -310,10 +513,6 @@ export const SUBSCRIPTIONS = [
 
 export const MALL_CATEGORIES = [
   { id: 'all', name: 'الكل' },
-  { id: 'fashion', name: 'ملابس' },
-  { id: 'tools', name: 'مستلزمات' },
-  { id: 'perfumes', name: 'عطور' },
-  { id: 'veterinary', name: 'خدمات بيطرية' },
 ]
 
 export const MALL_SHOP_CATEGORIES = [
@@ -327,63 +526,67 @@ export const MALLS = [
   {
     id: 'mall1',
     name: 'مول النخيل',
-    category: 'ملابس',
+    category: 'مول تجاري',
     categoryId: 'fashion',
     rating: 4.7,
     time: '40-60 دقيقة',
     fee: 15,
     minOrder: 80,
-    badge: 'خصم 15%',
+    badge: null,
+    logoUrl:
+      'https://images.unsplash.com/photo-1519567241046-7f570eee3ce6?w=400&q=80',
     image:
       'https://images.unsplash.com/photo-1519567241046-7f570eee3ce6?w=800&q=80',
   },
   {
     id: 'mall2',
-    name: 'مركز العدة السريعة',
-    category: 'مستلزمات',
+    name: 'مول الواحة',
+    category: 'مول تجاري',
     categoryId: 'tools',
     rating: 4.5,
     time: '45-70 دقيقة',
     fee: 18,
     minOrder: 100,
     badge: null,
+    logoUrl:
+      'https://images.unsplash.com/photo-1481437156560-3205f6a55735?w=400&q=80',
     image:
-      'https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=800&q=80',
+      'https://images.unsplash.com/photo-1481437156560-3205f6a55735?w=800&q=80',
   },
   {
     id: 'mall3',
-    name: 'عطور غاليريا',
-    category: 'عطور',
+    name: 'مول الغاليريا',
+    category: 'مول تجاري',
     categoryId: 'perfumes',
     rating: 4.8,
     time: '35-55 دقيقة',
     fee: 12,
     minOrder: 60,
-    badge: 'توصيل مجاني',
+    badge: null,
+    logoUrl:
+      'https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=400&q=80',
     image:
-      'https://images.unsplash.com/photo-1592945403244-b3fbafd7f539?w=800&q=80',
+      'https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=800&q=80',
   },
   {
     id: 'mall4',
-    name: 'بيطري كير سنتر',
-    category: 'خدمات بيطرية',
+    name: 'مول الربيع',
+    category: 'مول تجاري',
     categoryId: 'veterinary',
     rating: 4.4,
     time: '50-75 دقيقة',
     fee: 20,
     minOrder: 120,
     badge: null,
+    logoUrl:
+      'https://images.unsplash.com/photo-1567958451986-2de427a3a0a0?w=400&q=80',
     image:
-      'https://images.unsplash.com/photo-1516734212186-a967f81ad0d7?w=800&q=80',
+      'https://images.unsplash.com/photo-1567958451986-2de427a3a0a0?w=800&q=80',
   },
 ]
 
 export const STORE_CATEGORIES = [
   { id: 'all', name: 'الكل' },
-  { id: 'grocery', name: 'مواد غذائية' },
-  { id: 'vegetables', name: 'خضار وفواكه' },
-  { id: 'bakery', name: 'مخبوزات' },
-  { id: 'drinks', name: 'مشروبات' },
 ]
 
 export const STORE_SHOP_CATEGORIES = [
@@ -398,54 +601,62 @@ export const STORES = [
   {
     id: 's1',
     name: 'سوبرماركت النور',
-    category: 'مواد غذائية',
+    category: 'متجر',
     categoryId: 'grocery',
     rating: 4.6,
     time: '20-35 دقيقة',
     fee: 7,
     minOrder: 30,
-    badge: 'خصم 10%',
+    badge: null,
+    logoUrl:
+      'https://images.unsplash.com/photo-1604719312566-8912e9227c6a?w=400&q=80',
     image:
       'https://images.unsplash.com/photo-1604719312566-8912e9227c6a?w=800&q=80',
   },
   {
     id: 's2',
-    name: 'سوق الخضار الطازج',
-    category: 'خضار وفواكه',
+    name: 'سوق الخير',
+    category: 'متجر',
     categoryId: 'vegetables',
     rating: 4.9,
     time: '15-25 دقيقة',
     fee: 5,
     minOrder: 25,
-    badge: 'توصيل مجاني',
+    badge: null,
+    logoUrl:
+      'https://images.unsplash.com/photo-1542838132-92c53300491e?w=400&q=80',
     image:
       'https://images.unsplash.com/photo-1542838132-92c53300491e?w=800&q=80',
   },
   {
     id: 's3',
-    name: 'مخبز الذهب',
-    category: 'مخبوزات',
+    name: 'متجر البيت',
+    category: 'متجر',
     categoryId: 'bakery',
     rating: 4.7,
-    time: '25-40 دقيقة',
-    fee: 8,
+    time: '20-30 دقيقة',
+    fee: 6,
     minOrder: 20,
     badge: null,
+    logoUrl:
+      'https://images.unsplash.com/photo-1509440159596-0249088772ff?w=400&q=80',
     image:
       'https://images.unsplash.com/photo-1509440159596-0249088772ff?w=800&q=80',
   },
   {
     id: 's4',
-    name: 'ماركت الخير',
-    category: 'مواد غذائية',
-    categoryId: 'grocery',
+    name: 'متجر الوفاء',
+    category: 'متجر',
+    categoryId: 'drinks',
     rating: 4.5,
-    time: '30-45 دقيقة',
-    fee: 9,
-    minOrder: 35,
+    time: '15-30 دقيقة',
+    fee: 5,
+    minOrder: 15,
     badge: null,
+    logoUrl:
+      'https://images.unsplash.com/photo-1578911373434-0cb395d2cbfb?w=400&q=80',
     image:
-      'https://images.unsplash.com/photo-1578916171728-46686eac8d58?w=800&q=80',
+      'https://images.unsplash.com/photo-1578911373434-0cb395d2cbfb?w=800&q=80',
   },
 ]
 

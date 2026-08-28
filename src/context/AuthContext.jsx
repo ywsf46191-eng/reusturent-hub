@@ -1,13 +1,17 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import {
   createUserWithEmailAndPassword,
+  FacebookAuthProvider,
+  GoogleAuthProvider,
   onAuthStateChanged,
   signInWithEmailAndPassword,
+  signInWithPopup,
   signOut,
   updateProfile,
 } from 'firebase/auth'
 import { doc, getDoc, setDoc } from 'firebase/firestore'
 import { auth, db, isFirebaseConfigured } from '../lib/firebase'
+import { isAdminUid } from '../lib/adminUids'
 import {
   emailExists,
   findAccount,
@@ -22,6 +26,8 @@ import { createManagedAccountViaFunction } from '../services/admin'
 const AuthContext = createContext(null)
 
 const LOCAL_KEY = 'rh_user'
+const googleProvider = new GoogleAuthProvider()
+const facebookProvider = new FacebookAuthProvider()
 
 function readLocalUser() {
   try {
@@ -35,6 +41,50 @@ function readLocalUser() {
 function writeLocalUser(user) {
   if (user) localStorage.setItem(LOCAL_KEY, JSON.stringify(user))
   else localStorage.removeItem(LOCAL_KEY)
+}
+
+function customerProfileFromAuth(fbUser) {
+  return {
+    uid: fbUser.uid,
+    email: fbUser.email || '',
+    name: fbUser.displayName || 'مستخدم',
+    role: isAdminUid(fbUser.uid) ? 'admin' : 'customer',
+    phone: '',
+    region: '',
+    subRegion: '',
+    address: '',
+    photoURL: fbUser.photoURL || '',
+  }
+}
+
+async function ensureUserProfile(fbUser, extra = {}) {
+  const ref = doc(db, 'users', fbUser.uid)
+  const snap = await getDoc(ref)
+  const admin = isAdminUid(fbUser.uid)
+
+  if (snap.exists()) {
+    const data = snap.data()
+    if (admin && data.role !== 'admin') {
+      await setDoc(ref, { role: 'admin', updatedAt: new Date().toISOString() }, { merge: true })
+      return { uid: fbUser.uid, email: fbUser.email, ...data, role: 'admin' }
+    }
+    return { uid: fbUser.uid, email: fbUser.email, ...data }
+  }
+
+  const profile = {
+    name: fbUser.displayName || (admin ? 'المدير' : 'مستخدم'),
+    email: fbUser.email || '',
+    phone: '',
+    region: '',
+    subRegion: '',
+    address: '',
+    photoURL: fbUser.photoURL || '',
+    role: admin ? 'admin' : 'customer',
+    provider: extra.provider || 'password',
+    createdAt: new Date().toISOString(),
+  }
+  await setDoc(ref, profile)
+  return { uid: fbUser.uid, ...profile }
 }
 
 export function pathForRole(role) {
@@ -62,20 +112,23 @@ export function AuthProvider({ children }) {
         return
       }
 
-      let profile = {
-        uid: fbUser.uid,
-        email: fbUser.email,
-        name: fbUser.displayName || 'مستخدم',
-        role: 'customer',
-        phone: '',
-        region: '',
-        subRegion: '',
-        address: '',
-      }
+      let profile = customerProfileFromAuth(fbUser)
 
       try {
-        const snap = await getDoc(doc(db, 'users', fbUser.uid))
-        if (snap.exists()) profile = { ...profile, ...snap.data() }
+        profile = await ensureUserProfile(fbUser, {
+          provider: fbUser.providerData?.[0]?.providerId || 'password',
+        })
+        if (profile.role === 'restaurant' && profile.restaurantId) {
+          const restaurantSnap = await getDoc(doc(db, 'restaurants', profile.restaurantId))
+          if (restaurantSnap.exists()) {
+            const restaurant = restaurantSnap.data()
+            profile = {
+              ...profile,
+              businessName: profile.businessName || restaurant.name,
+              logoUrl: restaurant.logoUrl || profile.logoUrl || '',
+            }
+          }
+        }
       } catch {
         // keep fallback profile
       }
@@ -90,8 +143,11 @@ export function AuthProvider({ children }) {
 
   const login = async ({ email, password }) => {
     if (isFirebaseConfigured) {
-      await signInWithEmailAndPassword(auth, email, password)
-      return null
+      const cred = await signInWithEmailAndPassword(auth, email, password)
+      const profile = await ensureUserProfile(cred.user, { provider: 'password' })
+      setUser(profile)
+      writeLocalUser(profile)
+      return profile
     }
 
     const account = findAccount(email, password)
@@ -105,10 +161,31 @@ export function AuthProvider({ children }) {
     return profile
   }
 
+  const loginWithGoogle = async () => {
+    if (!isFirebaseConfigured) {
+      throw new Error('فعّل Firebase لتسجيل الدخول عبر Google')
+    }
+    const result = await signInWithPopup(auth, googleProvider)
+    const profile = await ensureUserProfile(result.user, { provider: 'google' })
+    setUser(profile)
+    writeLocalUser(profile)
+    return profile
+  }
+
+  const loginWithFacebook = async () => {
+    if (!isFirebaseConfigured) {
+      throw new Error('فعّل Firebase لتسجيل الدخول عبر Facebook')
+    }
+    const result = await signInWithPopup(auth, facebookProvider)
+    const profile = await ensureUserProfile(result.user, { provider: 'facebook' })
+    setUser(profile)
+    writeLocalUser(profile)
+    return profile
+  }
+
   const register = async (payload) => {
     const { name, email, password, phone, region, subRegion, address } = payload
 
-    // التسجيل العام دائماً عميل فقط
     if (isFirebaseConfigured) {
       const cred = await createUserWithEmailAndPassword(auth, email, password)
       await updateProfile(cred.user, { displayName: name })
@@ -120,6 +197,7 @@ export function AuthProvider({ children }) {
         subRegion,
         address,
         role: 'customer',
+        provider: 'password',
         createdAt: new Date().toISOString(),
       })
       return
@@ -258,6 +336,8 @@ export function AuthProvider({ children }) {
     cartBump,
     isFirebaseConfigured,
     login,
+    loginWithGoogle,
+    loginWithFacebook,
     register,
     logout,
     createManagedAccount,

@@ -1,5 +1,6 @@
 import {
   FiBell,
+  FiCreditCard,
   FiHeadphones,
   FiHelpCircle,
   FiLogOut,
@@ -11,6 +12,7 @@ import {
   FiShoppingCart,
   FiTag,
   FiTruck,
+  FiUpload,
   FiUser,
 } from 'react-icons/fi'
 import { GiKnifeFork } from 'react-icons/gi'
@@ -30,6 +32,7 @@ export const NavIcons = {
 
 export {
   FiBell,
+  FiCreditCard,
   FiHeadphones,
   FiHelpCircle,
   FiLogOut,
@@ -41,6 +44,7 @@ export {
   FiShoppingCart,
   FiTag,
   FiTruck,
+  FiUpload,
   FiUser,
   GiKnifeFork,
   MdLocalMall,

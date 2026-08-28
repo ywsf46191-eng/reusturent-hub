@@ -56,6 +56,8 @@ export function PlaceListing({
   showBackLink = false,
   backTo = '/app',
   backLabel = '\u2190 \u0627\u0644\u0639\u0648\u062f\u0629',
+  cardMode = 'brand',
+  resultsTitle = '\u0627\u0644\u0623\u0633\u0645\u0627\u0621 \u0627\u0644\u0645\u062a\u0627\u062d\u0629',
 }) {
   const [category, setCategory] = useState('all')
   const [query, setQuery] = useState('')
@@ -70,7 +72,9 @@ export function PlaceListing({
   }
 
   const availableCategories = useMemo(() => {
-    const ids = new Set(items.map((item) => item.categoryId))
+    const ids = new Set(
+      items.flatMap((item) => [item.categoryId, item.cuisineType].filter(Boolean))
+    )
     return categories.filter((c) => c.id === 'all' || ids.has(c.id))
   }, [categories, items])
 
@@ -82,11 +86,12 @@ export function PlaceListing({
 
   const list = useMemo(() => {
     const filtered = items.filter((r) => {
-      const byCat = category === 'all' || r.categoryId === category
+      const placeCuisine = r.categoryId || r.cuisineType
+      const byCat = category === 'all' || placeCuisine === category
       const byQuery =
         !query.trim() ||
         r.name.includes(query.trim()) ||
-        r.category.includes(query.trim())
+        (r.category || '').includes(query.trim())
       return byCat && byQuery
     })
     return sortPlaces(filtered, sortBy)
@@ -224,52 +229,84 @@ export function PlaceListing({
       <div className="browse-results-head">
         <div>
           <span className="browse-section-kicker">
-            {'\u0627\u0644\u0623\u0642\u0631\u0628 \u0648\u0627\u0644\u0623\u0641\u0636\u0644'}
+            {'\u0627\u062e\u062a\u0631 \u062b\u0645 \u062a\u0635\u0641\u062d \u0627\u0644\u0623\u0642\u0633\u0627\u0645 \u0648\u0627\u0644\u0623\u0635\u0646\u0627\u0641'}
           </span>
           <h2>
             {query
-              ? `\u0646\u062A\u0627\u0626\u062C \u0627\u0644\u0628\u062D\u062B \u0639\u0646 \u00AB${query}\u00BB`
-              : '\u0623\u0645\u0627\u0643\u0646 \u062A\u0633\u062A\u062D\u0642 \u0627\u0644\u062A\u062C\u0631\u0628\u0629'}
+              ? `\u0646\u062a\u0627\u0626\u062c \u0627\u0644\u0628\u062d\u062b \u0639\u0646 \u00ab${query}\u00bb`
+              : resultsTitle}
           </h2>
         </div>
         <span className="browse-count">
-          <strong>{list.length}</strong> {'\u0646\u062A\u064A\u062C\u0629'}
+          <strong>{list.length}</strong> {'\u0646\u062a\u064a\u062c\u0629'}
         </span>
       </div>
 
       {list.length === 0 ? (
         <EmptyState text={'\u0644\u0627 \u062a\u0648\u062c\u062f \u0646\u062a\u0627\u0626\u062c \u0645\u0637\u0627\u0628\u0642\u0629 \u0644\u0628\u062d\u062b\u0643'} />
       ) : (
-        <div className="browse-grid">
-          {list.map((r) => (
-            <Link key={r.id} to={`${linkPrefix}/${r.id}`} className="browse-card">
-              <div className="browse-card-media">
-                <PlaceImage src={r.image} name={r.name} />
-                <span className="browse-card-shade" aria-hidden />
-                {r.badge && <span className="browse-card-badge">{r.badge}</span>}
-                <span className="browse-card-rating">
-                  <FiStar aria-hidden /> {r.rating}
-                </span>
-              </div>
-              <div className="browse-card-body">
-                <div className="browse-card-title-row">
-                  <div>
-                    <strong className="browse-card-name">{r.name}</strong>
-                    <span className="browse-card-cat">{r.category}</span>
-                  </div>
-                  <span className="browse-card-arrow"><FiArrowLeft aria-hidden /></span>
-                </div>
-                <div className="browse-card-meta">
-                  <span>
-                    <FiClock aria-hidden /> {r.time}
-                  </span>
-                  <span>
-                    <FiDollarSign aria-hidden /> {r.fee} {'\u0634\u064a\u0643\u0644'}
-                  </span>
-                </div>
-              </div>
-            </Link>
-          ))}
+        <div className={`browse-grid${cardMode === 'brand' ? ' browse-grid-brand' : ''}`}>
+          {list.map((r) => {
+            const logo = r.logoUrl || r.logo || r.image
+            return (
+              <Link key={r.id} to={`${linkPrefix}/${r.id}`} className={`browse-card${cardMode === 'brand' ? ' browse-card-brand' : ''}`}>
+                {cardMode === 'brand' ? (
+                  <>
+                    <span className="browse-card-arrow browse-card-arrow-corner" aria-hidden>
+                      <FiArrowLeft />
+                    </span>
+                    <div className="browse-card-logo-wrap">
+                      <PlaceImage src={logo} name={r.name} />
+                    </div>
+                    <div className="browse-card-body browse-card-body-brand">
+                      <strong className="browse-card-name">{r.name}</strong>
+                      {r.category && <span className="browse-card-cat">{r.category}</span>}
+                      <div className="browse-card-meta browse-card-meta-brand">
+                        {r.rating != null && (
+                          <span>
+                            <FiStar aria-hidden /> {r.rating}
+                          </span>
+                        )}
+                        {r.time && (
+                          <span>
+                            <FiClock aria-hidden /> {r.time}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="browse-card-media">
+                      <PlaceImage src={r.image} name={r.name} />
+                      <span className="browse-card-shade" aria-hidden />
+                      {r.badge && <span className="browse-card-badge">{r.badge}</span>}
+                      <span className="browse-card-rating">
+                        <FiStar aria-hidden /> {r.rating}
+                      </span>
+                    </div>
+                    <div className="browse-card-body">
+                      <div className="browse-card-title-row">
+                        <div>
+                          <strong className="browse-card-name">{r.name}</strong>
+                          <span className="browse-card-cat">{r.category}</span>
+                        </div>
+                        <span className="browse-card-arrow"><FiArrowLeft aria-hidden /></span>
+                      </div>
+                      <div className="browse-card-meta">
+                        <span>
+                          <FiClock aria-hidden /> {r.time}
+                        </span>
+                        <span>
+                          <FiDollarSign aria-hidden /> {r.fee} {'\u0634\u064a\u0643\u0644'}
+                        </span>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </Link>
+            )
+          })}
         </div>
       )}
     </div>

@@ -1,12 +1,44 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { RESTAURANTS, SUBSCRIPTIONS } from '../../data/mock'
 import { StatusBadge } from '../../components/ui'
 import { useAuth } from '../../context/AuthContext'
-import { seedInitialDataViaFunction } from '../../services/admin'
+import {
+  listSubscriptions,
+  renewSubscription,
+  seedInitialDataViaFunction,
+  sendSubscriptionReminder,
+} from '../../services/admin'
+import { getRestaurantOrderStats } from '../../services/orders'
+import { getSupportSettings, saveSupportSettings } from '../../services/restaurants'
+
+const PERIODS = [
+  { days: 7, label: 'آخر 7 أيام' },
+  { days: 30, label: 'آخر 30 يوم' },
+  { days: 90, label: 'آخر 3 أشهر' },
+]
+
+function mockRestaurantStats(days) {
+  const weights = { 7: 1, 30: 3.2, 90: 8 }
+  const factor = weights[days] || 1
+  return RESTAURANTS.map((r, index) => {
+    const orderCount = Math.max(0, Math.round((18 - index * 3) * factor))
+    const revenue = orderCount * (70 + index * 12)
+    return {
+      id: r.id,
+      name: r.name,
+      orderCount,
+      revenue,
+    }
+  }).sort((a, b) => b.orderCount - a.orderCount)
+}
 
 export function AdminDashboardPage() {
   const { isFirebaseConfigured } = useAuth()
   const [seedMsg, setSeedMsg] = useState('')
+  const [periodDays, setPeriodDays] = useState(7)
+  const [stats, setStats] = useState([])
+  const [loadingStats, setLoadingStats] = useState(false)
+  const [statsError, setStatsError] = useState('')
 
   const runSeed = async () => {
     setSeedMsg('')
@@ -18,12 +50,60 @@ export function AdminDashboardPage() {
     }
   }
 
+  useEffect(() => {
+    let cancelled = false
+
+    async function load() {
+      setLoadingStats(true)
+      setStatsError('')
+      try {
+        if (!isFirebaseConfigured) {
+          if (!cancelled) setStats(mockRestaurantStats(periodDays))
+          return
+        }
+        const rows = await getRestaurantOrderStats({ days: periodDays })
+        if (!cancelled) setStats(rows)
+      } catch (err) {
+        if (!cancelled) {
+          setStatsError(err.message || 'تعذر تحميل إحصائيات المطاعم')
+          setStats(mockRestaurantStats(periodDays))
+        }
+      } finally {
+        if (!cancelled) setLoadingStats(false)
+      }
+    }
+
+    load()
+    return () => {
+      cancelled = true
+    }
+  }, [isFirebaseConfigured, periodDays])
+
+  const totals = useMemo(() => {
+    return stats.reduce(
+      (acc, row) => {
+        acc.orders += row.orderCount
+        acc.revenue += row.revenue
+        return acc
+      },
+      { orders: 0, revenue: 0 }
+    )
+  }, [stats])
+
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'end' }}>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'end',
+          gap: 12,
+          flexWrap: 'wrap',
+        }}
+      >
         <div>
           <h2 className="page-title">لوحة التحكم العامة</h2>
-          <p className="page-sub">الأربعاء، 15 يوليو 2026</p>
+          <p className="page-sub">ملخص المنصة وإحصائيات طلبات كل مطعم حسب المدة</p>
         </div>
         {isFirebaseConfigured && (
           <button className="btn btn-primary" type="button" onClick={runSeed}>
@@ -35,55 +115,98 @@ export function AdminDashboardPage() {
 
       <div className="stats">
         <div className="card stat">
-          <span className="muted">إجمالي المستخدمين</span>
-          <strong>12,847</strong>
-          <div className="muted">+8% هذا الشهر</div>
+          <span className="muted">المطاعم في الإحصاء</span>
+          <strong>{stats.length}</strong>
+          <div className="muted">خلال الفترة المحددة</div>
         </div>
         <div className="card stat">
-          <span className="muted">المطاعم والمحلات</span>
-          <strong>342</strong>
-          <div className="muted">15 جديد</div>
+          <span className="muted">إجمالي الطلبات</span>
+          <strong>{totals.orders}</strong>
+          <div className="muted">حسب المدة المختارة</div>
         </div>
         <div className="card stat">
-          <span className="muted">إيرادات الشهر</span>
-          <strong>1297</strong>
+          <span className="muted">إجمالي الإيرادات</span>
+          <strong>{totals.revenue}</strong>
           <div className="muted">شيكل</div>
         </div>
         <div className="card stat">
-          <span className="muted">طلبات اليوم</span>
-          <strong>267</strong>
-          <div className="muted">+22% عن أمس</div>
+          <span className="muted">متوسط الطلبات / مطعم</span>
+          <strong>
+            {stats.length ? Math.round(totals.orders / stats.length) : 0}
+          </strong>
+          <div className="muted">خلال الفترة</div>
         </div>
       </div>
 
       <div className="card" style={{ padding: 16, marginBottom: 14 }}>
-        <strong>الطلبات والإيرادات — آخر 7 أيام</strong>
-        <div className="chart-placeholder" style={{ marginTop: 12 }}>
-          مخطط خطي — يُربَط لاحقاً بتجميعات Firestore
-        </div>
-      </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 0.8fr', gap: 14 }}>
-        <div className="card" style={{ padding: 16 }}>
-          <strong>آخر الطلبات</strong>
-          <div className="list" style={{ marginTop: 12 }}>
-            {[
-              ['#3041', 'جاري التوصيل', 'delivering'],
-              ['#3040', 'قيد التحضير', 'preparing'],
-              ['#3039', 'تم التسليم', 'delivered'],
-            ].map(([id, , status]) => (
-              <div key={id} style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span>{id}</span>
-                <StatusBadge status={status} />
-              </div>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            gap: 12,
+            flexWrap: 'wrap',
+            alignItems: 'center',
+          }}
+        >
+          <div>
+            <strong>طلبات كل مطعم حسب المدة</strong>
+            <p className="muted" style={{ margin: '6px 0 0' }}>
+              المدير يرى العدد فقط — تفاصيل الطلبات تظهر لصاحب المطعم
+            </p>
+          </div>
+          <div className="tabs" style={{ margin: 0 }}>
+            {PERIODS.map((p) => (
+              <button
+                key={p.days}
+                type="button"
+                className={`tab${periodDays === p.days ? ' active' : ''}`}
+                onClick={() => setPeriodDays(p.days)}
+              >
+                {p.label}
+              </button>
             ))}
           </div>
         </div>
-        <div className="card" style={{ padding: 16 }}>
-          <strong>توزيع الطلبات</strong>
-          <div className="chart-placeholder" style={{ marginTop: 12, height: 180 }}>
-            مشهيات 35% · برجر 25% · بيتزا 20%
-          </div>
+
+        {loadingStats && (
+          <p className="muted" style={{ marginTop: 14 }}>
+            جارٍ تحميل الإحصائيات...
+          </p>
+        )}
+        {statsError && (
+          <p style={{ color: 'var(--danger)', marginTop: 10 }}>{statsError}</p>
+        )}
+
+        <div className="list" style={{ marginTop: 14 }}>
+          {stats.length === 0 && !loadingStats && (
+            <div className="empty card">لا توجد مطاعم أو طلبات في هذه المدة</div>
+          )}
+          {stats.map((row) => (
+            <div
+              key={row.id}
+              className="card"
+              style={{
+                padding: 14,
+                display: 'flex',
+                justifyContent: 'space-between',
+                gap: 12,
+                flexWrap: 'wrap',
+                alignItems: 'center',
+              }}
+            >
+              <div>
+                <strong>{row.name}</strong>
+                <div className="muted">معرّف: {row.id}</div>
+              </div>
+              <div style={{ textAlign: 'left', minWidth: 140 }}>
+                <div>
+                  <strong style={{ color: 'var(--orange)' }}>{row.orderCount}</strong>{' '}
+                  <span className="muted">طلب</span>
+                </div>
+                <div className="muted">{row.revenue} شيكل</div>
+              </div>
+            </div>
+          ))}
         </div>
       </div>
     </div>
@@ -157,7 +280,15 @@ export function AdminAccountsPage() {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: 10,
+          flexWrap: 'wrap',
+        }}
+      >
         <div>
           <h2 className="page-title">إدارة الحسابات</h2>
           <p className="page-sub">إنشاء حسابات المطاعم والدليفري من هنا فقط</p>
@@ -274,10 +405,16 @@ export function AdminAccountsPage() {
             />
           ))}
           {RESTAURANTS.map((r) => (
-            <div key={r.id} className="card" style={{ padding: 14, display: 'flex', justifyContent: 'space-between' }}>
+            <div
+              key={r.id}
+              className="card"
+              style={{ padding: 14, display: 'flex', justifyContent: 'space-between' }}
+            >
               <div>
                 <strong>{r.name}</strong>
-                <div className="muted">واجهة عرض · {r.category} · ⭐ {r.rating}</div>
+                <div className="muted">
+                  واجهة عرض · {r.category} · ⭐ {r.rating}
+                </div>
               </div>
               <StatusBadge status="active" />
             </div>
@@ -304,7 +441,11 @@ export function AdminAccountsPage() {
       {tab === 'users' && (
         <div className="list">
           {customers.map((a) => (
-            <div key={a.uid} className="card" style={{ padding: 14, display: 'flex', gap: 12, alignItems: 'center' }}>
+            <div
+              key={a.uid}
+              className="card"
+              style={{ padding: 14, display: 'flex', gap: 12, alignItems: 'center' }}
+            >
               <div className="avatar">{(a.name || 'ع')[0]}</div>
               <div>
                 <strong>{a.name}</strong>
@@ -324,7 +465,10 @@ function EmptyHint({ text }) {
 
 function AccountCard({ account, roleLabel, onDelete }) {
   return (
-    <div className="card" style={{ padding: 14, display: 'flex', justifyContent: 'space-between', gap: 12 }}>
+    <div
+      className="card"
+      style={{ padding: 14, display: 'flex', justifyContent: 'space-between', gap: 12 }}
+    >
       <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
         <div className="avatar">{(account.name || 'ح')[0]}</div>
         <div>
@@ -347,41 +491,177 @@ function AccountCard({ account, roleLabel, onDelete }) {
   )
 }
 
+const LOCAL_SUBS_KEY = 'rh_admin_subscriptions'
+const LOCAL_NOTIF_KEY = 'rh_merchant_notifications'
+
+function readLocalSubscriptions() {
+  try {
+    const raw = localStorage.getItem(LOCAL_SUBS_KEY)
+    if (raw) return JSON.parse(raw)
+  } catch {
+    // ignore
+  }
+  return SUBSCRIPTIONS.map((s) => ({ ...s }))
+}
+
+function writeLocalSubscriptions(list) {
+  localStorage.setItem(LOCAL_SUBS_KEY, JSON.stringify(list))
+}
+
+function pushLocalMerchantNotification(subscription) {
+  try {
+    const raw = localStorage.getItem(LOCAL_NOTIF_KEY)
+    const list = raw ? JSON.parse(raw) : []
+    list.unshift({
+      id: `local-${Date.now()}`,
+      title: 'تذكير بتجديد الاشتراك',
+      body: `اشتراك ${subscription.name} يحتاج تجديداً. التجديد: ${subscription.renew}`,
+      type: 'subscription',
+      unread: true,
+      time: 'الآن',
+      restaurantName: subscription.name,
+      createdAt: new Date().toISOString(),
+    })
+    localStorage.setItem(LOCAL_NOTIF_KEY, JSON.stringify(list.slice(0, 50)))
+  } catch {
+    // ignore
+  }
+}
+
 export function AdminSubscriptionsPage() {
+  const { isFirebaseConfigured } = useAuth()
+  const [items, setItems] = useState(() => readLocalSubscriptions())
+  const [busyId, setBusyId] = useState('')
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let cancelled = false
+    async function load() {
+      if (!isFirebaseConfigured) {
+        setItems(readLocalSubscriptions())
+        return
+      }
+      try {
+        const rows = await listSubscriptions()
+        if (!cancelled) setItems(rows.length ? rows : readLocalSubscriptions())
+      } catch {
+        if (!cancelled) setItems(readLocalSubscriptions())
+      }
+    }
+    load()
+    return () => {
+      cancelled = true
+    }
+  }, [isFirebaseConfigured])
+
+  const activeCount = items.filter((s) => s.status === 'active').length
+
+  const onRemind = async (subscription) => {
+    setMessage('')
+    setError('')
+    setBusyId(subscription.id)
+    try {
+      if (isFirebaseConfigured && subscription.restaurantId) {
+        await sendSubscriptionReminder(subscription)
+      } else {
+        pushLocalMerchantNotification(subscription)
+      }
+      setMessage(`تم إرسال تذكير اشتراك إلى: ${subscription.name}`)
+    } catch (err) {
+      setError(err.message || 'فشل إرسال التذكير')
+    } finally {
+      setBusyId('')
+    }
+  }
+
+  const onRenew = async (subscription) => {
+    setMessage('')
+    setError('')
+    setBusyId(subscription.id)
+    try {
+      if (isFirebaseConfigured && !String(subscription.id).startsWith('s')) {
+        const result = await renewSubscription(subscription.id)
+        setItems((prev) =>
+          prev.map((s) =>
+            s.id === subscription.id
+              ? { ...s, status: 'active', renew: result.renew, endsAt: result.endsAt }
+              : s
+          )
+        )
+      } else {
+        const endsAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
+        const renew = endsAt.toLocaleDateString('ar', { day: 'numeric', month: 'long' })
+        const next = items.map((s) =>
+          s.id === subscription.id
+            ? { ...s, status: 'active', renew, endsAt: endsAt.toISOString() }
+            : s
+        )
+        setItems(next)
+        writeLocalSubscriptions(next)
+      }
+      setMessage(`تم تجديد اشتراك ${subscription.name} لمدة 30 يوماً`)
+    } catch (err) {
+      setError(err.message || 'فشل تجديد الاشتراك')
+    } finally {
+      setBusyId('')
+    }
+  }
+
   return (
     <div>
       <h2 className="page-title">إدارة الاشتراكات</h2>
       <div className="stats">
         <div className="card stat">
-          <span className="muted">إيرادات الشهر</span>
-          <strong>1297</strong>
+          <span className="muted">إجمالي الاشتراكات</span>
+          <strong>{items.length}</strong>
         </div>
         <div className="card stat">
           <span className="muted">الاشتراكات النشطة</span>
-          <strong>2</strong>
+          <strong>{activeCount}</strong>
         </div>
       </div>
+
+      {message && (
+        <div className="card" style={{ padding: 12, marginBottom: 12, color: 'var(--success)' }}>
+          {message}
+        </div>
+      )}
+      {error && (
+        <div className="card" style={{ padding: 12, marginBottom: 12, color: 'var(--danger)' }}>
+          {error}
+        </div>
+      )}
+
       <h3>جميع الاشتراكات</h3>
       <div className="list">
-        {SUBSCRIPTIONS.map((s) => (
+        {items.map((s) => (
           <div key={s.id} className="card" style={{ padding: 14 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
               <div>
                 <strong>{s.name}</strong>
-                <div className="muted">{s.type}</div>
-                <div className="muted">التجديد: {s.renew}</div>
+                <div className="muted">{s.type === 'restaurant' ? 'مطعم' : s.type}</div>
+                <div className="muted">التجديد: {s.renew || '—'}</div>
               </div>
               <div style={{ textAlign: 'left' }}>
                 <StatusBadge status={s.status} />
-                {s.status === 'ended' && (
-                  <button className="btn btn-outline" style={{ marginTop: 8, display: 'block' }}>
-                    تجديد الاشتراك
-                  </button>
-                )}
+                <button
+                  className="btn btn-outline"
+                  style={{ marginTop: 8, display: 'block' }}
+                  disabled={busyId === s.id}
+                  onClick={() => onRenew(s)}
+                >
+                  تجديد الاشتراك
+                </button>
               </div>
             </div>
-            <button className="btn btn-ghost" style={{ marginTop: 10, width: '100%' }}>
-              تذكير
+            <button
+              className="btn btn-ghost"
+              style={{ marginTop: 10, width: '100%' }}
+              disabled={busyId === s.id}
+              onClick={() => onRemind(s)}
+            >
+              {busyId === s.id ? 'جارٍ التنفيذ...' : 'تذكير'}
             </button>
           </div>
         ))}
@@ -431,6 +711,61 @@ export function AdminWalletsPage() {
 }
 
 export function AdminSystemPage() {
+  const [form, setForm] = useState({
+    title: 'الدعم',
+    subtitle: 'كيف يمكننا مساعدتك؟ نحن هنا على مدار الساعة',
+    phone: '050-123-4567',
+    email: 'support@restauranthub.com',
+    faqTitle: 'الأسئلة الشائعة',
+    faqText: 'إجابات سريعة لأكثر المشاكل',
+    formTitle: 'أرسل رسالة',
+    formSubtitle: 'صف مشكلتك وسنرد عليك خلال 24 ساعة',
+  })
+  const [saving, setSaving] = useState(false)
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let cancelled = false
+    getSupportSettings()
+      .then((data) => {
+        if (!cancelled && data) setForm((prev) => ({ ...prev, ...data }))
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const updateField = (key, value) => {
+    setForm((prev) => ({ ...prev, [key]: value }))
+  }
+
+  const onSave = async (e) => {
+    e.preventDefault()
+    setSaving(true)
+    setMessage('')
+    setError('')
+    try {
+      const saved = await saveSupportSettings({
+        title: form.title.trim(),
+        subtitle: form.subtitle.trim(),
+        phone: form.phone.trim(),
+        email: form.email.trim(),
+        faqTitle: form.faqTitle.trim(),
+        faqText: form.faqText.trim(),
+        formTitle: form.formTitle.trim(),
+        formSubtitle: form.formSubtitle.trim(),
+      })
+      setForm((prev) => ({ ...prev, ...saved }))
+      setMessage('تم حفظ معلومات صفحة الدعم')
+    } catch (err) {
+      setError(err.message || 'فشل حفظ إعدادات الدعم')
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return (
     <div>
       <h2 className="page-title">النظام</h2>
@@ -442,8 +777,42 @@ export function AdminSystemPage() {
           التسجيل العام للعملاء فقط. حسابات المطاعم والدليفري تُنشأ من صفحة الحسابات.
         </p>
         <p className="muted">
-          حساب المدير التجريبي: <code>admin@restauranthub.com</code> / <code>123456</code>
+          حساب المدير: سجّل دخول بالإيميل <code>ywsf46191@gmail.com</code>
+          (UID: <code>ndUMQC6q5DMiNtL0QPz2TA5iRmu2</code>) — يُحوَّل تلقائياً لدور المدير.
         </p>
+      </div>
+
+      <div className="card" style={{ padding: 18, marginTop: 16 }}>
+        <h3 style={{ marginTop: 0 }}>معلومات صفحة الدعم</h3>
+        <p className="muted" style={{ marginBottom: 16 }}>
+          عدّل النصوص ورقم الهاتف والبريد كما تظهر للزبون في صفحة الدعم
+        </p>
+        <form onSubmit={onSave} style={{ display: 'grid', gap: 12 }}>
+          {[
+            ['title', 'عنوان الصفحة'],
+            ['subtitle', 'النص التوضيحي'],
+            ['phone', 'رقم الهاتف'],
+            ['email', 'البريد الإلكتروني'],
+            ['faqTitle', 'عنوان الأسئلة الشائعة'],
+            ['faqText', 'وصف الأسئلة الشائعة'],
+            ['formTitle', 'عنوان نموذج الرسالة'],
+            ['formSubtitle', 'وصف نموذج الرسالة'],
+          ].map(([key, label]) => (
+            <div key={key} className="field">
+              <label className="field-label">{label}</label>
+              <input
+                className="input"
+                value={form[key] || ''}
+                onChange={(e) => updateField(key, e.target.value)}
+              />
+            </div>
+          ))}
+          {error && <p style={{ color: 'var(--danger)', margin: 0 }}>{error}</p>}
+          {message && <p style={{ color: 'var(--success)', margin: 0 }}>{message}</p>}
+          <button type="submit" className="btn btn-primary" disabled={saving}>
+            {saving ? 'جارٍ الحفظ...' : 'حفظ معلومات الدعم'}
+          </button>
+        </form>
       </div>
     </div>
   )

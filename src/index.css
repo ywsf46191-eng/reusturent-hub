@@ -302,6 +302,13 @@ textarea {
   font-weight: 700;
 }
 
+.avatar-logo {
+  object-fit: cover;
+  background: #fff;
+  border: 1px solid var(--border);
+  padding: 0;
+}
+
 .main {
   min-width: 0;
   padding: var(--space-page) calc(var(--space-page) + 4px) 24px;
@@ -887,6 +894,7 @@ textarea {
 
 .auth-card {
   width: min(420px, 100%);
+  color: #f8fafc;
 }
 
 .auth-card h1 {
@@ -894,6 +902,7 @@ textarea {
   font-size: 54px;
   font-weight: 400;
   margin: 0 0 4px;
+  color: #ffffff;
 }
 
 .auth-card h2 {
@@ -901,6 +910,36 @@ textarea {
   font-weight: 500;
   margin: 0 0 20px;
   opacity: 0.95;
+  color: #ffedd5;
+}
+
+.auth-card .field label {
+  color: #fff7ed;
+  font-weight: 700;
+  font-size: 14px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+.auth-card .field input,
+.auth-card .field select,
+.auth-card .field textarea {
+  color: #111827;
+  background: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.auth-card .field input::placeholder {
+  color: #9ca3af;
+}
+
+.auth-card .auth-row,
+.auth-card .auth-row a,
+.auth-card .auth-row label {
+  color: #e5e7eb;
+}
+
+.auth-card .or {
+  color: #e5e7eb;
 }
 
 .change-type {
@@ -1009,6 +1048,14 @@ textarea {
   display: grid;
   place-items: center;
   font-weight: 800;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+}
+
+.social:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .auth-footer {
@@ -1181,6 +1228,26 @@ textarea {
   width: 40px;
   height: 40px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+}
+
+.menu-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: auto;
+}
+
+.menu-card-footer .menu-card-price {
+  margin-top: 0;
+}
+
+.menu-card-footer .add-btn {
+  position: static;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(240, 122, 26, 0.3);
 }
 
 .menu-card-body {
@@ -1874,6 +1941,77 @@ textarea {
   border: 1px solid rgba(240, 122, 26, 0.2);
 }
 
+.payment-card {
+  margin-top: 12px;
+}
+
+.payment-info-box {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+.payment-info-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+
+.payment-barcode {
+  display: flex;
+  justify-content: center;
+  padding-top: 4px;
+}
+
+.payment-barcode img {
+  max-width: 180px;
+  max-height: 180px;
+  width: 100%;
+  object-fit: contain;
+  border-radius: 12px;
+  background: #fff;
+  border: 1px solid var(--border);
+}
+
+.payment-empty-hint {
+  margin-bottom: 14px;
+  font-size: 13px;
+}
+
+.receipt-upload {
+  position: relative;
+  min-height: 120px;
+  border: 2px dashed rgba(240, 122, 26, 0.45);
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  padding: 14px;
+  background: rgba(255, 247, 237, 0.55);
+  overflow: hidden;
+}
+
+.receipt-upload-input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  z-index: 2;
+}
+
+.receipt-preview {
+  max-height: 160px;
+  width: 100%;
+  object-fit: contain;
+  border-radius: 10px;
+}
+
 @media (max-width: 720px) {
   .checkout-grid {
     grid-template-columns: 1fr;
@@ -1885,8 +2023,18 @@ textarea {
   }
 
   .cart-actions .btn-primary,
-  .cart-actions .btn-ghost {
+  .cart-actions .btn-ghost,
+  .cart-actions .btn-outline {
     width: 100%;
+  }
+
+  .payment-info-row {
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .payment-barcode img {
+    max-width: 140px;
   }
 }
 
@@ -4267,3 +4415,133 @@ textarea {
 }
 
 
+
+.browse-grid-brand {
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)) !important;
+  gap: 16px;
+}
+
+.browse-card-brand {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: center;
+  padding: 20px 16px 16px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  box-shadow: var(--shadow);
+  text-decoration: none;
+  color: inherit;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  overflow: hidden;
+}
+
+.browse-card-brand:hover {
+  transform: translateY(-4px);
+  border-color: rgba(240, 122, 26, 0.35);
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.12);
+}
+
+.browse-card-arrow-corner {
+  position: absolute !important;
+  top: 12px !important;
+  inset-inline-start: 12px !important;
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  border-radius: 50% !important;
+  border: none !important;
+  background: var(--orange) !important;
+  color: #fff !important;
+  box-shadow: 0 4px 12px rgba(240, 122, 26, 0.35);
+}
+
+.browse-card-brand:hover .browse-card-arrow-corner {
+  transform: scale(1.06);
+}
+
+.browse-card-logo-wrap {
+  width: 104px;
+  height: 104px;
+  border-radius: 28px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: linear-gradient(160deg, #fff8e8, #f3f4f6);
+  display: grid;
+  place-items: center;
+  margin: 4px auto 14px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.6);
+}
+
+.browse-card-logo-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.browse-card-logo-wrap .browse-card-fallback {
+  font-size: 32px;
+  font-weight: 800;
+  color: var(--orange);
+}
+
+.browse-card-body-brand {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 !important;
+}
+
+.browse-card-body-brand .browse-card-name {
+  font-size: 16px;
+  line-height: 1.35;
+  font-weight: 800;
+}
+
+.browse-card-body-brand .browse-card-cat {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.browse-card-meta-brand {
+  width: 100%;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: 8px !important;
+  padding-top: 10px !important;
+  border-top: 1px dashed #edf0f4 !important;
+}
+
+@media (max-width: 720px) {
+  .browse-grid-brand {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 12px;
+  }
+
+  .browse-card-brand {
+    padding: 16px 12px 12px;
+  }
+
+  .browse-card-logo-wrap {
+    width: 80px;
+    height: 80px;
+    border-radius: 22px;
+  }
+
+  .browse-card-body-brand .browse-card-name {
+    font-size: 14px;
+  }
+
+  .browse-card-arrow-corner {
+    width: 28px !important;
+    height: 28px !important;
+    min-width: 28px !important;
+    top: 8px !important;
+    inset-inline-start: 8px !important;
+  }
+}

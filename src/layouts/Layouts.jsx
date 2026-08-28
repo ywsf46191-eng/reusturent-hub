@@ -50,6 +50,9 @@ function NavItem({ to, end, icon: Icon, label, onNavigate }) {
 }
 
 function SidebarPanel({ links, user, roleLabel, onLogout, onNavigate }) {
+  const displayName = user?.businessName || user?.name || 'مستخدم'
+  const logo = user?.logoUrl || ''
+
   return (
     <>
       <div className="sidebar-top">
@@ -70,9 +73,13 @@ function SidebarPanel({ links, user, roleLabel, onLogout, onNavigate }) {
           <span className="nav-label">تسجيل الخروج</span>
         </button>
         <div className="sidebar-footer">
-          <div className="avatar">{(user?.name || 'أ')[0]}</div>
+          {logo ? (
+            <img src={logo} alt="" className="avatar avatar-logo" />
+          ) : (
+            <div className="avatar">{displayName[0]}</div>
+          )}
           <div className="sidebar-footer-text">
-            <strong>{user?.name || 'مستخدم'}</strong>
+            <strong>{displayName}</strong>
             <div className="muted">{roleLabel}</div>
           </div>
         </div>
@@ -237,6 +244,7 @@ export function RestaurantLayout() {
       links={[
         { to: '/restaurant', label: 'الطلبات', icon: NavIcons.cart, end: true },
         { to: '/restaurant/menu', label: 'القائمة', icon: NavIcons.restaurants },
+        { to: '/restaurant/payments', label: 'بيانات الدفع', icon: NavIcons.support },
         { to: '/restaurant/subscription', label: 'الاشتراك', icon: NavIcons.account },
         { to: '/restaurant/reviews', label: 'التقييمات', icon: NavIcons.notifications },
       ]}

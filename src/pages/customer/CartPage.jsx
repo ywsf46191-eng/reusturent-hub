@@ -10,34 +10,52 @@ import {
   FiTag,
   FiTruck,
   FiUser,
+  FiUpload,
+  FiCreditCard,
 } from '../../components/icons'
-import { getRestaurant } from '../../services/restaurants'
+import {
+  enabledPaymentMethods,
+  emptyPaymentInfo,
+  getPaymentMethodDetails,
+  getRestaurant,
+  loadLocalPaymentInfo,
+  normalizePaymentInfo,
+} from '../../services/restaurants'
 import { createOrder } from '../../services/orders'
+import { uploadOrderReceipt } from '../../services/firestore'
 
 const T = {
   emptyCart:
-    '\u0633\u0644\u062a\u0643 \u0641\u0627\u0631\u063a\u0629 \u2014 \u062a\u0635\u0641\u062d \u0627\u0644\u0645\u0637\u0627\u0639\u0645 \u0623\u0648 \u0627\u0644\u0645\u0648\u0644\u0627\u062a \u0623\u0648 \u0627\u0644\u0645\u062a\u0627\u062c\u0631 \u0648\u0623\u0636\u0641 \u0623\u0635\u0646\u0627\u0641\u0627\u064b',
-  fillRequired:
-    '\u064a\u0631\u062c\u0649 \u062a\u0639\u0628\u0626\u0629 \u0627\u0644\u0627\u0633\u0645 \u0648\u0631\u0642\u0645 \u0627\u0644\u062c\u0648\u0627\u0644 \u0648\u0639\u0646\u0648\u0627\u0646 \u0627\u0644\u0633\u0643\u0646',
+    'سلتك فارغة — تصفّح المطاعم أو المولات أو المتاجر وأضف أصنافاً',
+  fillRequired: 'يرجى تعبئة الاسم ورقم الجوال وعنوان السكن',
+  needPaymentProof:
+    'ارفع شعار / صورة وصل التحويل، أو اكتب ملاحظة الدفع إن لم تستطع الرفع',
   savedLocal:
-    '\u062a\u0645 \u062d\u0641\u0638 \u0628\u064a\u0627\u0646\u0627\u062a \u0627\u0644\u0637\u0644\u0628 \u2014 \u0641\u0639\u0651\u0644 Firebase \u0644\u0625\u0631\u0633\u0627\u0644 \u0627\u0644\u0637\u0644\u0628 \u0641\u0639\u0644\u064a\u0627\u064b',
-  success: '\u062a\u0645 \u0625\u0631\u0633\u0627\u0644 \u0627\u0644\u0637\u0644\u0628 \u0628\u0646\u062c\u0627\u062d',
-  fail: '\u062a\u0639\u0630\u0631 \u0625\u0631\u0633\u0627\u0644 \u0627\u0644\u0637\u0644\u0628',
-  shekel: '\u0634\u064a\u0643\u0644',
-  restaurantDefault: '\u0645\u0637\u0639\u0645',
+    'تم حفظ بيانات الطلب — فعّل Firebase لإرسال الطلب فعلياً',
+  success: 'تم إرسال الطلب بنجاح',
+  fail: 'تعذر إرسال الطلب',
+  shekel: 'شيكل',
+  restaurantDefault: 'مطعم',
 }
+
+const emptyPayment = emptyPaymentInfo()
 
 export function CartPage({ inModal = false, onClose }) {
   const { cart, updateQty, cartTotal, clearCart, user, isFirebaseConfigured } = useAuth()
   const [submitting, setSubmitting] = useState(false)
   const [message, setMessage] = useState('')
   const [deliveryFee, setDeliveryFee] = useState(10)
+  const [paymentInfo, setPaymentInfo] = useState(emptyPayment)
+  const [receiptFile, setReceiptFile] = useState(null)
+  const [receiptPreview, setReceiptPreview] = useState('')
   const [checkout, setCheckout] = useState({
     name: '',
     phone: '',
     address: '',
     discountCode: '',
     notes: '',
+    paymentMethod: 'transfer',
+    paymentNote: '',
   })
 
   const restaurantId = cart[0]?.restaurantId || 'r1'
@@ -46,8 +64,26 @@ export function CartPage({ inModal = false, onClose }) {
   const profileAddress = useMemo(() => {
     if (user?.address) return user.address
     const parts = [user?.region, user?.subRegion].filter(Boolean)
-    return parts.join(' \u2014 ')
+    return parts.join(' — ')
   }, [user])
+
+  const paymentMethods = useMemo(
+    () => enabledPaymentMethods(paymentInfo),
+    [paymentInfo]
+  )
+
+  const selectedMethodDetails = useMemo(() => {
+    const details = getPaymentMethodDetails(paymentInfo, checkout.paymentMethod)
+    const rows = [
+      details.accountName ? { label: 'اسم الحساب', value: details.accountName } : null,
+      details.phone ? { label: 'رقم الجوال', value: details.phone, ltr: true } : null,
+    ].filter(Boolean)
+    return {
+      title: details.title,
+      rows,
+      barcodeUrl: details.barcodeUrl || '',
+    }
+  }, [checkout.paymentMethod, paymentInfo])
 
   useEffect(() => {
     setCheckout((prev) => ({
@@ -59,16 +95,46 @@ export function CartPage({ inModal = false, onClose }) {
   }, [user, profileAddress])
 
   useEffect(() => {
+    if (!paymentMethods.find((m) => m.id === checkout.paymentMethod)) {
+      setCheckout((prev) => ({
+        ...prev,
+        paymentMethod: paymentMethods[0]?.id || 'transfer',
+      }))
+    }
+  }, [paymentMethods, checkout.paymentMethod])
+
+  useEffect(() => {
     const mockRestaurant = RESTAURANTS.find((r) => r.id === restaurantId)
     if (mockRestaurant?.fee != null) {
       setDeliveryFee(mockRestaurant.fee)
     }
-    if (!isFirebaseConfigured) return
+
+    const applyLocal = () => {
+      const local = loadLocalPaymentInfo(restaurantId)
+      if (local) {
+        setPaymentInfo(local)
+        return
+      }
+      if (mockRestaurant?.paymentInfo) {
+        setPaymentInfo(normalizePaymentInfo(mockRestaurant.paymentInfo))
+        return
+      }
+      setPaymentInfo(emptyPayment)
+    }
+
+    if (!isFirebaseConfigured) {
+      applyLocal()
+      return
+    }
+
     getRestaurant(restaurantId)
       .then((data) => {
         if (data?.fee != null) setDeliveryFee(data.fee)
+        setPaymentInfo(normalizePaymentInfo(data?.paymentInfo || data || {}))
       })
-      .catch(() => {})
+      .catch(() => {
+        applyLocal()
+      })
   }, [restaurantId, isFirebaseConfigured])
 
   const discount = useMemo(() => {
@@ -84,9 +150,24 @@ export function CartPage({ inModal = false, onClose }) {
     setCheckout((prev) => ({ ...prev, [field]: value }))
   }
 
+  const onReceiptChange = (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setReceiptFile(file)
+    const reader = new FileReader()
+    reader.onloadend = () => setReceiptPreview(reader.result)
+    reader.readAsDataURL(file)
+  }
+
   const placeOrder = async () => {
     if (!checkout.name.trim() || !checkout.phone.trim() || !checkout.address.trim()) {
       setMessage(T.fillRequired)
+      return
+    }
+
+    const paymentNote = checkout.paymentNote.trim()
+    if (!receiptFile && !paymentNote) {
+      setMessage(T.needPaymentProof)
       return
     }
 
@@ -99,6 +180,11 @@ export function CartPage({ inModal = false, onClose }) {
     setMessage('')
 
     try {
+      let receiptUrl = ''
+      if (receiptFile) {
+        receiptUrl = await uploadOrderReceipt(user.uid, receiptFile)
+      }
+
       await createOrder({
         customerId: user.uid,
         customer: { name: checkout.name.trim(), phone: checkout.phone.trim() },
@@ -117,8 +203,14 @@ export function CartPage({ inModal = false, onClose }) {
         total: grandTotal,
         address: checkout.address.trim(),
         notes: checkout.notes.trim(),
+        paymentMethod: checkout.paymentMethod,
+        paymentNote,
+        receiptUrl,
       })
       clearCart()
+      setReceiptFile(null)
+      setReceiptPreview('')
+      setCheckout((prev) => ({ ...prev, paymentNote: '', notes: '', discountCode: '' }))
       setMessage(T.success)
     } catch (err) {
       setMessage(err.message || T.fail)
@@ -134,7 +226,7 @@ export function CartPage({ inModal = false, onClose }) {
         {inModal && (
           <div className="card cart-actions cart-actions-modal">
             <button type="button" className="btn btn-primary" onClick={onClose}>
-              {'\u0625\u063a\u0644\u0627\u0642'}
+              إغلاق
             </button>
           </div>
         )}
@@ -146,10 +238,8 @@ export function CartPage({ inModal = false, onClose }) {
     <div className={`cart-page${inModal ? ' cart-page-modal' : ''}`}>
       {!inModal && (
         <>
-          <h2 className="page-title">{'\u0627\u0644\u0633\u0644\u0629'}</h2>
-          <p className="page-sub">
-            {'\u0631\u0627\u062c\u0639 \u0623\u0635\u0646\u0627\u0641\u0643 \u062b\u0645 \u0623\u0643\u0645\u0644 \u0628\u064a\u0627\u0646\u0627\u062a \u0627\u0644\u062a\u0648\u0635\u064a\u0644'}
-          </p>
+          <h2 className="page-title">السلة</h2>
+          <p className="page-sub">راجع أصنافك ثم أكمل بيانات التوصيل والدفع</p>
         </>
       )}
 
@@ -162,7 +252,7 @@ export function CartPage({ inModal = false, onClose }) {
                 className="btn btn-ghost"
                 onClick={() => updateQty(item.id, item.qty - 1)}
               >
-                {'\u2212'}
+                −
               </button>
               <strong>{item.qty}</strong>
               <button
@@ -176,7 +266,7 @@ export function CartPage({ inModal = false, onClose }) {
             <div>
               <strong>{item.name}</strong>
               <div className="muted">
-                {item.price} {T.shekel} {'\u0644\u0644\u0648\u062d\u062f\u0629'}
+                {item.price} {T.shekel} للوحدة
               </div>
             </div>
             <strong className="cart-line-total">
@@ -192,12 +282,8 @@ export function CartPage({ inModal = false, onClose }) {
             <FiTruck size={22} aria-hidden />
           </span>
           <div>
-            <h3>{'\u0628\u064a\u0627\u0646\u0627\u062a \u0627\u0644\u062a\u0648\u0635\u064a\u0644'}</h3>
-            <p className="muted">
-              {
-                '\u0645\u0639\u0628\u0651\u0623\u0629 \u0645\u0646 \u0645\u0644\u0641\u0643 \u0627\u0644\u0634\u062e\u0635\u064a \u2014 \u064a\u0645\u0643\u0646\u0643 \u062a\u0639\u062f\u064a\u0644\u0647\u0627 \u0644\u0647\u0630\u0627 \u0627\u0644\u0637\u0644\u0628'
-              }
-            </p>
+            <h3>بيانات التوصيل</h3>
+            <p className="muted">معبّأة من ملفك الشخصي — يمكنك تعديلها لهذا الطلب</p>
           </div>
         </div>
 
@@ -205,20 +291,20 @@ export function CartPage({ inModal = false, onClose }) {
           <div className="field field-framed">
             <label className="field-label">
               <FiUser size={16} aria-hidden />
-              {'\u0627\u0644\u0627\u0633\u0645 \u0627\u0644\u0643\u0627\u0645\u0644'}
+              الاسم الكامل
             </label>
             <input
               className="input-framed"
               value={checkout.name}
               onChange={(e) => updateCheckout('name', e.target.value)}
-              placeholder={'\u0627\u0644\u0627\u0633\u0645 \u0643\u0645\u0627 \u064a\u0638\u0647\u0631 \u0644\u0644\u0645\u0637\u0639\u0645'}
+              placeholder="الاسم كما يظهر للمطعم"
             />
           </div>
 
           <div className="field field-framed">
             <label className="field-label">
               <FiPhone size={16} aria-hidden />
-              {'\u0631\u0642\u0645 \u0627\u0644\u062c\u0648\u0627\u0644'}
+              رقم الجوال
             </label>
             <input
               className="input-framed"
@@ -232,23 +318,21 @@ export function CartPage({ inModal = false, onClose }) {
           <div className="field field-framed checkout-field-full">
             <label className="field-label">
               <FiMapPin size={16} aria-hidden />
-              {'\u0645\u0643\u0627\u0646 \u0627\u0644\u0633\u0643\u0646 / \u0627\u0644\u0639\u0646\u0648\u0627\u0646'}
+              مكان السكن / العنوان
             </label>
             <textarea
               className="input-framed"
               rows={3}
               value={checkout.address}
               onChange={(e) => updateCheckout('address', e.target.value)}
-              placeholder={
-                '\u0627\u0644\u0645\u062f\u064a\u0646\u0629\u060c \u0627\u0644\u062d\u064a\u060c \u0627\u0644\u0634\u0627\u0631\u0639\u060c \u0631\u0642\u0645 \u0627\u0644\u0645\u0628\u0646\u0649...'
-              }
+              placeholder="المدينة، الحي، الشارع، رقم المبنى..."
             />
           </div>
 
           <div className="field field-framed">
             <label className="field-label">
               <FiTag size={16} aria-hidden />
-              {'\u0643\u0648\u062f \u0627\u0644\u062e\u0635\u0645 (\u0627\u062e\u062a\u064a\u0627\u0631\u064a)'}
+              كود الخصم (اختياري)
             </label>
             <input
               className="input-framed"
@@ -261,23 +345,21 @@ export function CartPage({ inModal = false, onClose }) {
           <div className="field field-framed checkout-field-full">
             <label className="field-label">
               <FiMessageSquare size={16} aria-hidden />
-              {'\u0645\u0644\u0627\u062d\u0638\u0627\u062a (\u0627\u062e\u062a\u064a\u0627\u0631\u064a)'}
+              ملاحظات الطلب (اختياري)
             </label>
             <textarea
               className="input-framed"
               rows={2}
               value={checkout.notes}
               onChange={(e) => updateCheckout('notes', e.target.value)}
-              placeholder={
-                '\u062a\u0639\u0644\u064a\u0645\u0627\u062a \u0644\u0644\u0633\u0627\u0626\u0642 \u0623\u0648 \u0627\u0644\u0645\u0637\u0639\u0645...'
-              }
+              placeholder="تعليمات للسائق أو المطعم..."
             />
           </div>
         </div>
 
         <div className="checkout-summary">
           <div className="checkout-summary-row">
-            <span className="muted">{'\u0627\u0644\u0645\u062c\u0645\u0648\u0639 \u0627\u0644\u0641\u0631\u0639\u064a'}</span>
+            <span className="muted">المجموع الفرعي</span>
             <strong>
               {cartTotal} {T.shekel}
             </strong>
@@ -285,7 +367,7 @@ export function CartPage({ inModal = false, onClose }) {
           <div className="checkout-summary-row">
             <span className="muted checkout-fee-label">
               <FiTruck size={14} aria-hidden />
-              {'\u0631\u0633\u0648\u0645 \u062a\u0648\u0635\u064a\u0644'} {restaurantName}
+              رسوم توصيل {restaurantName}
             </span>
             <strong>
               {deliveryFee} {T.shekel}
@@ -293,14 +375,14 @@ export function CartPage({ inModal = false, onClose }) {
           </div>
           {discount > 0 && (
             <div className="checkout-summary-row checkout-discount">
-              <span className="muted">{'\u0627\u0644\u062e\u0635\u0645'}</span>
+              <span className="muted">الخصم</span>
               <strong>
                 -{discount} {T.shekel}
               </strong>
             </div>
           )}
           <div className="checkout-summary-row checkout-total">
-            <span>{'\u0627\u0644\u0625\u062c\u0645\u0627\u0644\u064a \u0627\u0644\u0646\u0647\u0627\u0626\u064a'}</span>
+            <span>الإجمالي النهائي</span>
             <strong>
               {grandTotal} {T.shekel}
             </strong>
@@ -308,14 +390,110 @@ export function CartPage({ inModal = false, onClose }) {
         </div>
       </div>
 
+      <div className="card checkout-card framed-card payment-card">
+        <div className="checkout-head">
+          <span className="checkout-head-icon">
+            <FiCreditCard size={22} aria-hidden />
+          </span>
+          <div>
+            <h3>بيانات التحويل والدفع</h3>
+            <p className="muted">حوّل للمطعم ثم ارفق وصل التحويل أو اكتب ملاحظة</p>
+          </div>
+        </div>
+
+        <div className="checkout-grid">
+          <div className="field field-framed checkout-field-full">
+            <label className="field-label">طريقة الدفع</label>
+            <select
+              className="input-framed"
+              value={checkout.paymentMethod}
+              onChange={(e) => updateCheckout('paymentMethod', e.target.value)}
+            >
+              {paymentMethods.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {selectedMethodDetails.rows.length > 0 || selectedMethodDetails.barcodeUrl ? (
+          <div className="payment-info-box" style={{ marginTop: 14 }}>
+            {selectedMethodDetails.title && (
+              <strong style={{ display: 'block', marginBottom: 10 }}>
+                {selectedMethodDetails.title}
+              </strong>
+            )}
+            {selectedMethodDetails.rows.map((row) => (
+              <div key={row.label} className="payment-info-row">
+                <span className="muted">{row.label}</span>
+                <strong dir={row.ltr ? 'ltr' : undefined}>{row.value}</strong>
+              </div>
+            ))}
+            <div className="payment-info-row" style={{ alignItems: 'flex-start' }}>
+              <span className="muted">الباركود</span>
+              {selectedMethodDetails.barcodeUrl ? (
+                <div className="payment-barcode" style={{ margin: 0 }}>
+                  <img src={selectedMethodDetails.barcodeUrl} alt="باركود التحويل" />
+                </div>
+              ) : (
+                <strong className="muted">—</strong>
+              )}
+            </div>
+          </div>
+        ) : (
+          <p className="muted payment-empty-hint">
+            لم يضف المطعم تفاصيل هذه الطريقة بعد — يمكنك إرفاق الوصل أو كتابة ملاحظة التحويل.
+          </p>
+        )}
+
+        <div className="checkout-grid">
+
+          <div className="field field-framed checkout-field-full">
+            <label className="field-label">
+              <FiUpload size={16} aria-hidden />
+              شعار / صورة وصل التحويل
+            </label>
+            <div className="receipt-upload">
+              <input
+                type="file"
+                accept="image/*"
+                onChange={onReceiptChange}
+                className="receipt-upload-input"
+              />
+              {receiptPreview ? (
+                <img src={receiptPreview} alt="معاينة الوصل" className="receipt-preview" />
+              ) : (
+                <p className="muted">اضغط لرفع صورة الوصل</p>
+              )}
+            </div>
+          </div>
+
+          <div className="field field-framed checkout-field-full">
+            <label className="field-label">
+              <FiMessageSquare size={16} aria-hidden />
+              ملاحظة الدفع (إن لم تستطع رفع الوصل)
+            </label>
+            <textarea
+              className="input-framed"
+              rows={2}
+              value={checkout.paymentNote}
+              onChange={(e) => updateCheckout('paymentNote', e.target.value)}
+              placeholder="مثال: تم التحويل عبر جوال بي الساعة 8:30 من رقم 059..."
+            />
+          </div>
+        </div>
+      </div>
+
       <div className="card cart-actions">
         {inModal && (
           <button type="button" className="btn btn-outline" onClick={onClose}>
-            {'\u0625\u063a\u0644\u0627\u0642'}
+            إغلاق
           </button>
         )}
         <button type="button" className="btn btn-ghost" onClick={clearCart}>
-          {'\u062a\u0641\u0631\u064a\u063a'}
+          تفريغ
         </button>
         <button
           type="button"
@@ -324,9 +502,7 @@ export function CartPage({ inModal = false, onClose }) {
           disabled={submitting}
         >
           <FiSend size={18} aria-hidden />
-          {submitting
-            ? '\u062c\u0627\u0631\u064d \u0627\u0644\u0625\u0631\u0633\u0627\u0644...'
-            : '\u0625\u062a\u0645\u0627\u0645 \u0627\u0644\u0637\u0644\u0628'}
+          {submitting ? 'جارٍ الإرسال...' : 'إتمام الطلب'}
         </button>
       </div>
 

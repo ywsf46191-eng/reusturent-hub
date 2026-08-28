@@ -1,6 +1,6 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import { FiBell, FiPackage, FiCreditCard, FiStar, FiLogOut } from 'react-icons/fi'
+import { FiBell, FiPackage, FiCreditCard, FiStar, FiDollarSign } from 'react-icons/fi'
 import { GiChefToque } from 'react-icons/gi'
 
 
@@ -34,6 +34,7 @@ export default function MerchantLayout() {
   const links = [
     { to: '/merchant', label: 'الطلبات', icon: FiPackage, end: true },
     { to: '/merchant/menu', label: 'القائمة', icon: GiChefToque },
+    { to: '/merchant/payments', label: 'بيانات الدفع', icon: FiDollarSign },
     { to: '/merchant/subscription', label: 'الاشتراك', icon: FiCreditCard },
     { to: '/merchant/reviews', label: 'التقييمات', icon: FiStar },
   ]
@@ -45,6 +46,8 @@ export default function MerchantLayout() {
         <button
           className="w-9 h-9 rounded-full flex items-center justify-center bg-[var(--bg)] transition hover:opacity-80"
           title="الإشعارات"
+          type="button"
+          onClick={() => navigate('/merchant/subscription')}
         >
           <FiBell size={18} className="text-[var(--muted)]" />
         </button>

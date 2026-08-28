@@ -3,12 +3,17 @@ import { Link, useNavigate } from 'react-router-dom'
 import { pathForRole, useAuth } from '../../context/AuthContext'
 
 export default function LoginPage() {
-  const { login } = useAuth()
+  const { login, loginWithGoogle, loginWithFacebook, isFirebaseConfigured } = useAuth()
   const navigate = useNavigate()
   const [email, setEmail] = useState('ahmed@example.com')
   const [password, setPassword] = useState('123456')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+
+  const finishLogin = (profile) => {
+    if (profile?.role) navigate(pathForRole(profile.role))
+    else navigate('/')
+  }
 
   const onSubmit = async (e) => {
     e.preventDefault()
@@ -16,14 +21,30 @@ export default function LoginPage() {
     setLoading(true)
     try {
       const profile = await login({ email, password })
-
-      if (profile?.role) {
-        navigate(pathForRole(profile.role))
-      } else {
-        navigate('/')
-      }
+      finishLogin(profile)
     } catch (err) {
       setError(err.message || 'فشل تسجيل الدخول')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const onSocial = async (provider) => {
+    setError('')
+    setLoading(true)
+    try {
+      const profile =
+        provider === 'google' ? await loginWithGoogle() : await loginWithFacebook()
+      finishLogin(profile)
+    } catch (err) {
+      const code = err?.code || ''
+      if (code.includes('popup-closed')) {
+        setError('تم إغلاق نافذة تسجيل الدخول')
+      } else if (code.includes('account-exists')) {
+        setError('هذا الإيميل مرتبط بطريقة دخول أخرى')
+      } else {
+        setError(err.message || 'فشل الدخول الاجتماعي')
+      }
     } finally {
       setLoading(false)
     }
@@ -68,18 +89,37 @@ export default function LoginPage() {
           <button className="auth-btn" disabled={loading}>
             {loading ? 'جارٍ الدخول...' : 'تسجيل الدخول'}
           </button>
-           
+
           <div className="or">OR</div>
 
           <div className="socials">
-            <span className="social" style={{ color: '#ea4335' }}>
+            <button
+              type="button"
+              className="social"
+              style={{ color: '#ea4335' }}
+              disabled={loading || !isFirebaseConfigured}
+              onClick={() => onSocial('google')}
+              title={isFirebaseConfigured ? 'Google' : 'فعّل Firebase أولاً'}
+            >
               G
-            </span>
-            <span className="social" style={{ color: '#1877f2' }}>
+            </button>
+            <button
+              type="button"
+              className="social"
+              style={{ color: '#1877f2' }}
+              disabled={loading || !isFirebaseConfigured}
+              onClick={() => onSocial('facebook')}
+              title={isFirebaseConfigured ? 'Facebook' : 'فعّل Firebase أولاً'}
+            >
               f
-            </span>
-            <span className="social"></span>
+            </button>
           </div>
+
+          {!isFirebaseConfigured && (
+            <p className="auth-footer" style={{ fontSize: 12, opacity: 0.75 }}>
+              الدخول عبر Google / Facebook يحتاج تفعيل Firebase ومزوّدي الهوية من لوحة التحكم.
+            </p>
+          )}
 
           <p className="auth-footer">
             Don&apos;t have an account? <Link to="/register">Sign Up</Link>

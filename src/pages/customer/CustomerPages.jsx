@@ -52,9 +52,12 @@ import {
   FiUser,
 } from '../../components/icons'
 
-import { listRestaurants } from '../../services/restaurants'
+import { getSupportSettings, listRestaurants } from '../../services/restaurants'
 
 import { listMenuItems } from '../../services/menu'
+import { availabilityLabel, isItemAvailableNow } from '../../utils/availability'
+import { printInvoice } from '../../utils/invoice'
+import { listCustomerOrders } from '../../services/orders'
 
 function deriveCategories(items, allCategories) {
 
@@ -137,7 +140,7 @@ function PlaceDetailPage({
 
         style={{
 
-          backgroundImage: `url(${place.image})`,
+          backgroundImage: `url(${place.logoUrl || place.image})`,
 
           backgroundSize: 'cover',
 
@@ -204,18 +207,27 @@ function PlaceDetailPage({
               ) : (
                 <div className="menu-thumb" />
               )}
-              <AddToCartButton
-                onAdd={(cartItem, e) => {
-                  e?.stopPropagation?.()
-                  onAddToCart(cartItem)
-                }}
-                item={item}
-              />
             </div>
             <div className="menu-card-body">
               <strong className="menu-card-title">{item.name}</strong>
               <p className="muted menu-card-desc">{item.description}</p>
-              <div className="menu-card-price">{item.price} شيكل</div>
+              <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>
+                {availabilityLabel(item)}
+              </div>
+              <div className="menu-card-footer">
+                <div className="menu-card-price">{item.price} شيكل</div>
+                <AddToCartButton
+                  onAdd={(cartItem, e) => {
+                    e?.stopPropagation?.()
+                    if (!isItemAvailableNow(cartItem)) {
+                      window.alert(`هذا الصنف غير متاح الآن. ${availabilityLabel(cartItem)}`)
+                      return
+                    }
+                    onAddToCart(cartItem)
+                  }}
+                  item={item}
+                />
+              </div>
             </div>
           </article>
 
@@ -247,6 +259,10 @@ function PlaceDetailPage({
                 type="button"
                 className="btn btn-primary"
                 onClick={() => {
+                  if (!isItemAvailableNow(selectedItem)) {
+                    window.alert(`هذا الصنف غير متاح الآن. ${availabilityLabel(selectedItem)}`)
+                    return
+                  }
                   onAddToCart(selectedItem)
                   setSelectedItem(null)
                 }}
@@ -276,13 +292,48 @@ export function RestaurantsPage() {
 
   useEffect(() => {
 
-    if (!isFirebaseConfigured) return
+    if (!isFirebaseConfigured) {
+      setItems(
+        RESTAURANTS.map((r) => {
+          try {
+            const raw = localStorage.getItem(`rh_cuisine_${r.id}`)
+            if (raw) {
+              const local = JSON.parse(raw)
+              const cuisine = local.cuisineType || local.categoryId || r.cuisineType
+              return {
+                ...r,
+                cuisineType: cuisine,
+                categoryId: cuisine,
+                category: local.category || CATEGORIES.find((c) => c.id === cuisine)?.name || r.category,
+              }
+            }
+          } catch {
+            /* ignore */
+          }
+          return r
+        })
+      )
+      return
+    }
 
     listRestaurants()
 
       .then((data) => {
 
-        if (data.length) setItems(data)
+        if (data.length) {
+          setItems(
+            data.map((r) => {
+              const cuisine = r.cuisineType || r.categoryId || 'mixed'
+              return {
+                ...r,
+                logoUrl: r.logoUrl || r.logo || r.image || '',
+                category: r.category || CATEGORIES.find((c) => c.id === cuisine)?.name || 'مطعم',
+                categoryId: cuisine,
+                cuisineType: cuisine,
+              }
+            })
+          )
+        }
 
       })
 
@@ -296,23 +347,21 @@ export function RestaurantsPage() {
 
     <PlaceListing
 
-      title="ماذا تشتهي اليوم؟"
+      title="المطاعم"
 
-      subtitle={`مرحبا، ${user?.name?.split(' ')[0] || 'أحمد'} 👋`}
+      subtitle={`مرحبا، ${user?.name?.split(' ')[0] || 'أحمد'}`}
 
       items={items}
 
       categories={CATEGORIES}
 
-      searchPlaceholder="ابحث عن مطعم موجود..."
+      searchPlaceholder="ابحث عن مطعم بالاسم..."
 
       linkPrefix="/app/restaurant"
 
-      heroClass="orange-hero"
+      resultsTitle="أسماء المطاعم"
 
-      resultsLabel="تصفح المطاعم المتاحة وابحث بالاسم"
-
-      promo="عرض اليوم: توصيل مجاني على أول 3 طلبات 🚀"
+      promo="اضغط على المطعم لعرض الأقسام والأصناف"
 
     />
 
@@ -332,23 +381,21 @@ export function MallsPage() {
 
     <PlaceListing
 
-      title="الأسواق الغذائية"
+      title="المولات"
 
-      subtitle={`مرحبا، ${user?.name?.split(' ')[0] || 'أحمد'} 👋`}
+      subtitle={`مرحبا، ${user?.name?.split(' ')[0] || 'أحمد'}`}
 
-      items={STORES}
+      items={MALLS}
 
-      categories={STORE_CATEGORIES}
+      categories={MALL_CATEGORIES}
 
-      searchPlaceholder="ابحث عن سوق غذائي أو متجر خضار..."
+      searchPlaceholder="ابحث عن مول بالاسم..."
 
       linkPrefix="/app/mall"
 
-      heroClass="teal-hero"
+      resultsTitle="أسماء المولات"
 
-      resultsLabel="تصفح البقالات والخضار والمواد الغذائية"
-
-      promo="عروض الأسواق الغذائية: خصومات على الطلبات الأولى"
+      promo="اضغط على المول لعرض الأقسام والمنتجات"
 
       showBackLink
 
@@ -374,23 +421,21 @@ export function StoresPage() {
 
     <PlaceListing
 
-      title="متاجر الأزياء والمستلزمات"
+      title="المتاجر"
 
-      subtitle={`مرحبا، ${user?.name?.split(' ')[0] || 'أحمد'} 👋`}
+      subtitle={`مرحبا، ${user?.name?.split(' ')[0] || 'أحمد'}`}
 
-      items={MALLS}
+      items={STORES}
 
-      categories={MALL_CATEGORIES}
+      categories={STORE_CATEGORIES}
 
-      searchPlaceholder="ابحث عن متجر أزياء أو عطور أو مستلزمات..."
+      searchPlaceholder="ابحث عن متجر بالاسم..."
 
       linkPrefix="/app/store"
 
-      heroClass="purple-hero"
+      resultsTitle="أسماء المتاجر"
 
-      resultsLabel="تصفح متاجر الأزياء والعطور والمستلزمات والخدمات البيطرية"
-
-      promo="متاجر مميزة: توصيل سريع للمنتجات المختارة"
+      promo="اضغط على المتجر لعرض الأقسام والمنتجات"
 
       showBackLink
 
@@ -500,9 +545,9 @@ export function MallShopPage() {
 
   const { addToCart } = useAuth()
 
-  const mall = STORES.find((s) => s.id === id) || STORES[0]
+  const mall = MALLS.find((s) => s.id === id) || MALLS[0]
 
-  const products = STORE_ITEMS.filter((item) => item.storeId === mall.id)
+  const products = MALL_ITEMS.filter((item) => item.mallId === mall.id || item.storeId === mall.id)
 
 
 
@@ -516,11 +561,11 @@ export function MallShopPage() {
 
       backLabel="← رجوع للمولات"
 
-      allCategories={STORE_SHOP_CATEGORIES}
+      allCategories={MALL_SHOP_CATEGORIES}
 
-      items={products}
+      items={products.map((p) => ({ ...p, mallId: p.mallId || mall.id }))}
 
-      placeKey="storeId"
+      placeKey="mallId"
 
       onAddToCart={(item) =>
 
@@ -550,9 +595,9 @@ export function StoreShopPage() {
 
   const { addToCart } = useAuth()
 
-  const store = MALLS.find((m) => m.id === id) || MALLS[0]
+  const store = STORES.find((m) => m.id === id) || STORES[0]
 
-  const products = MALL_ITEMS.filter((item) => item.mallId === store.id)
+  const products = STORE_ITEMS.filter((item) => item.storeId === store.id)
 
 
 
@@ -566,11 +611,11 @@ export function StoreShopPage() {
 
       backLabel="← رجوع للمتاجر"
 
-      allCategories={MALL_SHOP_CATEGORIES}
+      allCategories={STORE_SHOP_CATEGORIES}
 
       items={products}
 
-      placeKey="mallId"
+      placeKey="storeId"
 
       onAddToCart={(item) =>
 
@@ -665,209 +710,146 @@ export function TrackPage() {
 
 
 export function AccountPage() {
-
-  const { user } = useAuth()
-
+  const { user, isFirebaseConfigured } = useAuth()
   const [tab, setTab] = useState('orders')
+  const [orders, setOrders] = useState(ORDERS)
+  const [loadingOrders, setLoadingOrders] = useState(false)
 
+  useEffect(() => {
+    if (tab === 'wallet') setTab('orders')
+  }, [tab])
 
+  useEffect(() => {
+    let cancelled = false
+    async function load() {
+      if (!isFirebaseConfigured || !user?.uid) {
+        setOrders(ORDERS)
+        return
+      }
+      setLoadingOrders(true)
+      try {
+        const rows = await listCustomerOrders(user.uid)
+        if (!cancelled) setOrders(rows.length ? rows : ORDERS)
+      } catch {
+        if (!cancelled) setOrders(ORDERS)
+      } finally {
+        if (!cancelled) setLoadingOrders(false)
+      }
+    }
+    load()
+    return () => {
+      cancelled = true
+    }
+  }, [user, isFirebaseConfigured])
 
   return (
-
     <div>
-
       <div className="profile-banner">
-
         <div className="avatar">{(user?.name || 'أ')[0]}</div>
-
         <div>
-
           <h2 style={{ margin: 0 }}>{user?.name || 'أحمد محمد السعيد'}</h2>
-
           <div>{user?.email || 'ahmed@example.com'}</div>
-
           <div>{user?.phone || '0501234567'}</div>
-
         </div>
-
       </div>
-
-
 
       <div className="stats">
-
         <div className="card stat">
-
           <span className="muted">طلب</span>
-
-          <strong>24</strong>
-
+          <strong>{orders.length}</strong>
         </div>
-
         <div className="card stat">
-
-          <span className="muted">شيكل محفظة</span>
-
-          <strong>{user?.wallet ?? 850}</strong>
-
-        </div>
-
-        <div className="card stat">
-
           <span className="muted">تقييم</span>
-
           <strong>{user?.rating ?? 4.8}</strong>
-
         </div>
-
       </div>
-
-
 
       <div className="tabs">
-
         {[
-
           ['orders', 'الطلبات'],
-
           ['account', 'الحساب'],
-
-          ['wallet', 'المحفظة'],
-
         ].map(([id, label]) => (
-
           <button
-
             key={id}
-
             className={`tab${tab === id ? ' active' : ''}`}
-
             onClick={() => setTab(id)}
-
           >
-
             {label}
-
           </button>
-
         ))}
-
       </div>
 
-
-
       {tab === 'orders' && (
-
         <div className="list">
-
-          {ORDERS.map((o) => (
-
+          {loadingOrders && <p className="muted">جارٍ تحميل الطلبات...</p>}
+          {orders.map((o) => (
             <div
-
               key={o.id}
-
               className="card"
-
               style={{
-
                 padding: 14,
-
                 display: 'flex',
-
                 justifyContent: 'space-between',
-
                 gap: 12,
-
+                flexWrap: 'wrap',
               }}
-
             >
-
               <div>
-
-                <strong>{o.restaurant}</strong>
-
+                <strong>{o.restaurantName || o.restaurant || 'مطعم'}</strong>
                 <div className="muted">
-
-                  {o.date} • {o.id}
-
+                  {o.date || o.id} • {String(o.id).slice(-6).toUpperCase()}
                 </div>
-
-                <div className="muted">{o.items}</div>
-
+                <div className="muted">
+                  {typeof o.items === 'string'
+                    ? o.items
+                    : (o.items || [])
+                        .map((item) =>
+                          typeof item === 'string' ? item : `${item.name} × ${item.qty || 1}`
+                        )
+                        .join('، ')}
+                </div>
                 <div style={{ color: 'var(--orange)', fontWeight: 800 }}>{o.total} شيكل</div>
-
               </div>
-
               <div style={{ textAlign: 'left' }}>
-
                 <StatusBadge status={o.status} />
-
-                <div style={{ marginTop: 10 }}>
-
-                  <button className="btn btn-outline">إعادة الطلب</button>
-
+                <div style={{ marginTop: 10, display: 'grid', gap: 8 }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => {
+                      try {
+                        printInvoice(o, {
+                          restaurantName: o.restaurantName || o.restaurant || 'المطعم',
+                        })
+                      } catch (err) {
+                        window.alert(err.message || 'تعذر فتح الفاتورة للطباعة')
+                      }
+                    }}
+                  >
+                    عرض / طباعة الفاتورة
+                  </button>
                 </div>
-
               </div>
-
             </div>
-
           ))}
-
         </div>
-
       )}
-
-
 
       {tab === 'account' && (
-
         <div className="card" style={{ padding: 16 }}>
-
           <p>
-
             <strong>المنطقة:</strong> {user?.region || 'الرياض'}
-
           </p>
-
           <p>
-
             <strong>المنطقة الفرعية:</strong> {user?.subRegion || 'النزهة'}
-
           </p>
-
           <p>
-
             <strong>العنوان:</strong> {user?.address || 'شارع الأمير محمد'}
-
           </p>
-
         </div>
-
       )}
-
-
-
-      {tab === 'wallet' && (
-
-        <div className="card" style={{ padding: 16 }}>
-
-          <strong style={{ fontSize: 28, color: 'var(--orange)' }}>
-
-            {user?.wallet ?? 850} شيكل
-
-          </strong>
-
-          <p className="muted">رصيد المحفظة الحالي — جاهز للمزامنة مع Firebase</p>
-
-        </div>
-
-      )}
-
     </div>
-
   )
-
 }
 
 
@@ -951,6 +933,32 @@ export function NotificationsPage() {
 
 
 export function SupportPage() {
+  const [settings, setSettings] = useState(() => ({
+    title: 'الدعم',
+    subtitle: 'كيف يمكننا مساعدتك؟ نحن هنا على مدار الساعة',
+    phone: '050-123-4567',
+    email: 'support@restauranthub.com',
+    faqTitle: 'الأسئلة الشائعة',
+    faqText: 'إجابات سريعة لأكثر المشاكل',
+    formTitle: 'أرسل رسالة',
+    formSubtitle: 'صف مشكلتك وسنرد عليك خلال 24 ساعة',
+  }))
+
+  useEffect(() => {
+    let cancelled = false
+    getSupportSettings()
+      .then((data) => {
+        if (!cancelled && data) setSettings(data)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const phoneHref = `tel:${String(settings.phone || '').replace(/\s+/g, '')}`
+  const mailHref = `mailto:${settings.email || ''}`
+
   return (
     <div className="support-page">
       <div className="page-header-card framed-card">
@@ -958,28 +966,28 @@ export function SupportPage() {
           <FiHeadphones size={28} aria-hidden />
         </span>
         <div>
-          <h2 className="page-title">الدعم</h2>
-          <p className="page-sub">كيف يمكننا مساعدتك؟ نحن هنا على مدار الساعة</p>
+          <h2 className="page-title">{settings.title}</h2>
+          <p className="page-sub">{settings.subtitle}</p>
         </div>
       </div>
 
       <div className="support-channels">
-        <a href="tel:0501234567" className="support-channel framed-card">
+        <a href={phoneHref} className="support-channel framed-card">
           <span className="support-channel-icon">
             <FiPhone size={22} aria-hidden />
           </span>
           <div>
             <strong>اتصل بنا</strong>
-            <span className="muted">050-123-4567</span>
+            <span className="muted">{settings.phone}</span>
           </div>
         </a>
-        <a href="mailto:support@restauranthub.com" className="support-channel framed-card">
+        <a href={mailHref} className="support-channel framed-card">
           <span className="support-channel-icon">
             <FiMail size={22} aria-hidden />
           </span>
           <div>
             <strong>راسلنا</strong>
-            <span className="muted">support@restauranthub.com</span>
+            <span className="muted">{settings.email}</span>
           </div>
         </a>
         <div className="support-channel framed-card">
@@ -987,8 +995,8 @@ export function SupportPage() {
             <FiHelpCircle size={22} aria-hidden />
           </span>
           <div>
-            <strong>الأسئلة الشائعة</strong>
-            <span className="muted">إجابات سريعة لأكثر المشاكل</span>
+            <strong>{settings.faqTitle}</strong>
+            <span className="muted">{settings.faqText}</span>
           </div>
         </div>
       </div>
@@ -999,8 +1007,8 @@ export function SupportPage() {
             <FiMessageSquare size={22} aria-hidden />
           </span>
           <div>
-            <h3>أرسل رسالة</h3>
-            <p className="muted">صف مشكلتك وسنرد عليك خلال 24 ساعة</p>
+            <h3>{settings.formTitle}</h3>
+            <p className="muted">{settings.formSubtitle}</p>
           </div>
         </div>
 

@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { useAuth } from '../../context/AuthContext'
+import { pathForRole, useAuth } from '../../context/AuthContext'
 
 export default function RegisterPage() {
-  const { register } = useAuth()
+  const { register, loginWithGoogle, loginWithFacebook, isFirebaseConfigured } = useAuth()
   const navigate = useNavigate()
   const [form, setForm] = useState({
     name: '',
@@ -28,6 +28,27 @@ export default function RegisterPage() {
       navigate('/app')
     } catch (err) {
       setError(err.message || 'فشل إنشاء الحساب')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const onSocial = async (provider) => {
+    setError('')
+    setLoading(true)
+    try {
+      const profile =
+        provider === 'google' ? await loginWithGoogle() : await loginWithFacebook()
+      navigate(pathForRole(profile?.role || 'customer'))
+    } catch (err) {
+      const code = err?.code || ''
+      if (code.includes('popup-closed')) {
+        setError('تم إغلاق نافذة التسجيل')
+      } else if (code.includes('account-exists')) {
+        setError('هذا الإيميل مرتبط بطريقة دخول أخرى')
+      } else {
+        setError(err.message || 'فشل التسجيل الاجتماعي')
+      }
     } finally {
       setLoading(false)
     }
@@ -69,14 +90,33 @@ export default function RegisterPage() {
 
           <div className="or">OR</div>
           <div className="socials">
-            <span className="social" style={{ color: '#ea4335' }}>
+            <button
+              type="button"
+              className="social"
+              style={{ color: '#ea4335' }}
+              disabled={loading || !isFirebaseConfigured}
+              onClick={() => onSocial('google')}
+              title={isFirebaseConfigured ? 'Google' : 'فعّل Firebase أولاً'}
+            >
               G
-            </span>
-            <span className="social" style={{ color: '#1877f2' }}>
+            </button>
+            <button
+              type="button"
+              className="social"
+              style={{ color: '#1877f2' }}
+              disabled={loading || !isFirebaseConfigured}
+              onClick={() => onSocial('facebook')}
+              title={isFirebaseConfigured ? 'Facebook' : 'فعّل Firebase أولاً'}
+            >
               f
-            </span>
-            <span className="social"></span>
+            </button>
           </div>
+
+          {!isFirebaseConfigured && (
+            <p className="auth-footer" style={{ fontSize: 12, opacity: 0.75 }}>
+              التسجيل عبر Google / Facebook يحتاج تفعيل Firebase من لوحة التحكم.
+            </p>
+          )}
 
           <p className="auth-footer">
             Already have an Account? <Link to="/login">Log In</Link>

@@ -6,6 +6,10 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isBootstrapAdmin() {
+      return signedIn() && request.auth.uid == 'ndUMQC6q5DMiNtL0QPz2TA5iRmu2';
+    }
+
     function userDoc() {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
@@ -15,7 +19,7 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return role() == 'admin';
+      return isBootstrapAdmin() || role() == 'admin';
     }
 
     function isCustomer() {
@@ -36,8 +40,22 @@ service cloud.firestore {
 
     match /users/{userId} {
       allow read: if signedIn() && (request.auth.uid == userId || isAdmin());
-      allow create: if signedIn() && request.auth.uid == userId;
-      allow update: if signedIn() && (request.auth.uid == userId || isAdmin());
+      allow create: if signedIn() && request.auth.uid == userId
+        && (
+          request.resource.data.role == 'customer'
+          || (isBootstrapAdmin() && request.resource.data.role == 'admin')
+        );
+      allow update: if isAdmin()
+        || (
+          signedIn()
+          && request.auth.uid == userId
+          && request.resource.data.role == resource.data.role
+        )
+        || (
+          isBootstrapAdmin()
+          && request.auth.uid == userId
+          && request.resource.data.role == 'admin'
+        );
       allow delete: if isAdmin();
     }
 
@@ -113,6 +131,11 @@ service cloud.firestore {
       allow read: if isAdmin() || (signedIn() && resource.data.userId == request.auth.uid);
       allow create: if signedIn();
       allow update: if isAdmin();
+    }
+
+    match /settings/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
     }
   }
 }

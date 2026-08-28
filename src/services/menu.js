@@ -50,6 +50,8 @@ export async function createMenuItem(restaurantId, payload) {
     categoryId: payload.categoryId,
     image: imageUrl,
     available: payload.available !== false,
+    availableFrom: payload.availableFrom || '',
+    availableTo: payload.availableTo || '',
     createdAt: serverTimestamp(),
   })
 

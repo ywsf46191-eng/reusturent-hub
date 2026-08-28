@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { FiBell, FiClock, FiX, FiPackage, FiCreditCard } from "react-icons/fi";
+import { FiBell, FiPackage, FiCreditCard, FiX, FiExternalLink, FiDollarSign } from "react-icons/fi";
 import { FaTrophy } from "react-icons/fa";
-import { TbMoneybag } from "react-icons/tb";
 import { useAuth } from "../../../context/AuthContext";
 import {
+  confirmOrderReceived,
   formatOrderForMerchant,
   ORDER_STATUS,
   subscribeRestaurantOrders,
@@ -11,10 +11,10 @@ import {
 } from "../../../services/orders";
 
 const statusStyles = {
-  "مكتملة": "bg-green-50 text-[var(--success)] border border-[var(--success)]",
-  "نقدًا": "bg-blue-50 text-[var(--blue)] border border-[var(--blue)]",
+  مكتملة: "bg-green-50 text-[var(--success)] border border-[var(--success)]",
+  نقدًا: "bg-blue-50 text-[var(--blue)] border border-[var(--blue)]",
   "قيد التحضير": "bg-[var(--orange-soft)] text-[var(--orange)] border border-[var(--orange)]",
-  "جديدة": "bg-[var(--orange-soft)] text-[var(--orange)] border border-[var(--orange)]",
+  جديدة: "bg-[var(--orange-soft)] text-[var(--orange)] border border-[var(--orange)]",
   "جاهز للتوصيل": "bg-blue-50 text-[var(--blue)] border border-[var(--blue)]",
 };
 
@@ -29,9 +29,7 @@ function SubscriptionBanner() {
           <span className="font-bold mb-2 text-[var(--brown-primary)]">
             الاشتراك ينتهي في 20 يناير — باقي 7 أيام
           </span>
-          <p className="text-[var(--orange-secondary)]">
-            تبقى 9 أيام - جدد اشتراكك الآن
-          </p>
+          <p className="text-[var(--orange-secondary)]">تبقى 9 أيام - جدد اشتراكك الآن</p>
         </div>
         <FiCreditCard size={20} className="mr-1 text-[var(--orange-secondary)]" />
       </div>
@@ -73,7 +71,7 @@ function BalanceCard({ businessName }) {
       </div>
       <div className="flex items-center justify-between mb-2">
         <h1 className="text-5xl font-bold mb-4">₪ 0</h1>
-        <TbMoneybag color="#FDC700" size={60} />
+        <FiDollarSign color="#FDC700" size={60} />
       </div>
       <p className="text-sm text-white/70 mb-2">{businessName || "مطعمك"}</p>
       <div className="w-full p-4">
@@ -99,45 +97,94 @@ function StatCard({ icon, value, label }) {
   );
 }
 
-function OrderCard({ order, onAccept, onReject, onReady }) {
+function OrderCard({ order, onConfirm, onReject, onReady, busyId }) {
+  const busy = busyId === order.id;
+
   return (
     <div className="bg-white p-4">
-      <div className="flex items-center justify-between mb-3">
-        <p className="font-semibold text-[var(--text)] mb-1">{order.customer}</p>
-        <span className={`px-3 py-2 rounded-full text-xs font-medium ${statusStyles[order.status] || "bg-gray-50"}`}>
+      <div className="flex items-center justify-between mb-3 gap-2">
+        <p className="font-semibold text-[var(--text)] mb-0">{order.customer}</p>
+        <span
+          className={`px-3 py-2 rounded-full text-xs font-medium shrink-0 ${
+            statusStyles[order.status] || "bg-gray-50"
+          }`}
+        >
           {order.status}
         </span>
       </div>
       <p className="text-xs text-[var(--muted)] mb-3">
         طلب #{order.orderNumber} · {order.phone}
       </p>
+      {order.address && (
+        <p className="text-xs text-[var(--muted)] mb-3">العنوان: {order.address}</p>
+      )}
       <ul className="text-sm text-[var(--muted)] space-y-1 mb-3">
         {order.items.map((item, i) => (
           <li key={i}>• {item}</li>
         ))}
       </ul>
-      <div className="flex items-center justify-between">
-        <p className="text-lg font-bold text-[var(--orange)] mb-0">
-          {order.total} شيكل
+
+      <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3 mb-3 space-y-2">
+        <p className="text-xs font-semibold text-[var(--text)]">
+          الدفع: {order.paymentMethodLabel}
+          {order.paymentConfirmed ? " · تم التأكيد" : ""}
         </p>
+        {order.receiptUrl ? (
+          <a
+            href={order.receiptUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="block"
+          >
+            <img
+              src={order.receiptUrl}
+              alt="وصل التحويل"
+              className="w-full max-h-40 object-contain rounded-lg bg-white border border-[var(--border)]"
+            />
+            <span className="inline-flex items-center gap-1 text-xs text-[var(--orange)] mt-1">
+              فتح الوصل <FiExternalLink size={12} />
+            </span>
+          </a>
+        ) : (
+          <p className="text-xs text-[var(--muted)]">لا توجد صورة وصل مرفوعة</p>
+        )}
+        {order.paymentNote && (
+          <p className="text-sm text-[var(--text)]">
+            <span className="text-[var(--muted)]">ملاحظة الدفع: </span>
+            {order.paymentNote}
+          </p>
+        )}
+        {order.notes && (
+          <p className="text-sm text-[var(--text)]">
+            <span className="text-[var(--muted)]">ملاحظات الطلب: </span>
+            {order.notes}
+          </p>
+        )}
+      </div>
+
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <p className="text-lg font-bold text-[var(--orange)] mb-0">{order.total} شيكل</p>
         {order.rawStatus === ORDER_STATUS.preparing ? (
           <button
             onClick={() => onReady(order.id)}
-            className="bg-[var(--bg-light-status)] transition text-[#7C2D12] border border-[var(--status)] text-sm font-medium px-5 py-1.5 rounded-full cursor-pointer"
+            disabled={busy}
+            className="bg-[var(--bg-light-status)] transition text-[#7C2D12] border border-[var(--status)] text-sm font-medium px-5 py-1.5 rounded-full cursor-pointer disabled:opacity-60"
           >
             جاهز للتوصيل
           </button>
         ) : order.rawStatus === ORDER_STATUS.new ? (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button
-              onClick={() => onAccept(order.id)}
-              className="bg-[var(--success)] hover:opacity-90 transition text-white text-sm font-medium px-4 py-1.5 rounded-[var(--radius)]"
+              onClick={() => onConfirm(order.id)}
+              disabled={busy}
+              className="bg-[var(--success)] hover:opacity-90 transition text-white text-sm font-medium px-4 py-1.5 rounded-[var(--radius)] disabled:opacity-60"
             >
-              قبول
+              تأكيد استلام الطلب
             </button>
             <button
               onClick={() => onReject(order.id)}
-              className="bg-red-50 hover:bg-red-100 transition text-[var(--danger)] text-sm font-medium px-4 py-1.5 rounded-[var(--radius)] border border-red-200"
+              disabled={busy}
+              className="bg-red-50 hover:bg-red-100 transition text-[var(--danger)] text-sm font-medium px-4 py-1.5 rounded-[var(--radius)] border border-red-200 disabled:opacity-60"
             >
               رفض
             </button>
@@ -150,8 +197,9 @@ function OrderCard({ order, onAccept, onReject, onReady }) {
 
 export default function OrdersPage() {
   const { user, isFirebaseConfigured } = useAuth();
-  const [activeTab, setActiveTab] = useState("قيد التحضير");
+  const [activeTab, setActiveTab] = useState("جديدة");
   const [orders, setOrders] = useState([]);
+  const [busyId, setBusyId] = useState("");
   const restaurantId = user?.restaurantId || "r1";
 
   useEffect(() => {
@@ -159,35 +207,36 @@ export default function OrdersPage() {
     return subscribeRestaurantOrders(restaurantId, setOrders);
   }, [isFirebaseConfigured, restaurantId]);
 
-  const merchantOrders = useMemo(
-    () => orders.map(formatOrderForMerchant),
-    [orders]
-  );
+  const merchantOrders = useMemo(() => orders.map(formatOrderForMerchant), [orders]);
 
   const preparing = merchantOrders.filter((o) => o.rawStatus === ORDER_STATUS.preparing);
   const newOrders = merchantOrders.filter((o) => o.rawStatus === ORDER_STATUS.new);
 
   const tabs = [
-    { key: "قيد التحضير", data: preparing },
     { key: "جديدة", data: newOrders },
+    { key: "قيد التحضير", data: preparing },
   ];
 
   const activeData = tabs.find((t) => t.key === activeTab)?.data ?? [];
 
-  const handleAccept = async (orderId) => {
+  const runAction = async (orderId, action) => {
     if (!isFirebaseConfigured) return;
-    await updateOrderStatus(orderId, ORDER_STATUS.preparing);
+    setBusyId(orderId);
+    try {
+      await action();
+    } finally {
+      setBusyId("");
+    }
   };
 
-  const handleReject = async (orderId) => {
-    if (!isFirebaseConfigured) return;
-    await updateOrderStatus(orderId, ORDER_STATUS.rejected);
-  };
+  const handleConfirm = (orderId) =>
+    runAction(orderId, () => confirmOrderReceived(orderId));
 
-  const handleReady = async (orderId) => {
-    if (!isFirebaseConfigured) return;
-    await updateOrderStatus(orderId, ORDER_STATUS.ready);
-  };
+  const handleReject = (orderId) =>
+    runAction(orderId, () => updateOrderStatus(orderId, ORDER_STATUS.rejected));
+
+  const handleReady = (orderId) =>
+    runAction(orderId, () => updateOrderStatus(orderId, ORDER_STATUS.ready));
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 space-y-6">
@@ -199,22 +248,22 @@ export default function OrdersPage() {
         <StatCard icon={<FiPackage size={20} />} value={String(merchantOrders.length)} label="إجمالي الطلبات" />
       </div>
       <div>
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
           <div>
             <h2 className="text-lg font-bold text-[var(--text)]">إدارة الطلبات</h2>
-            <p className="text-sm text-[var(--muted)]">الطلبات الواردة والنشطة</p>
+            <p className="text-sm text-[var(--muted)]">راجع وصل التحويل أو الملاحظة ثم أكّد الاستلام</p>
           </div>
           <div className="flex items-center gap-1.5 text-xs text-[var(--success)]">
             {isFirebaseConfigured ? "مباشر" : "وضع تجريبي"}
             <span className="w-2 h-2 rounded-full bg-[var(--success)]" />
           </div>
         </div>
-        <div className="flex gap-2 border-b border-[var(--border)] mt-4 mb-4">
+        <div className="flex gap-2 border-b border-[var(--border)] mt-4 mb-4 overflow-x-auto">
           {tabs.map((tab) => (
             <button
               key={tab.key}
               onClick={() => setActiveTab(tab.key)}
-              className={`px-4 py-2 text-sm font-medium border-b-2 transition ${
+              className={`px-4 py-2 text-sm font-medium border-b-2 transition whitespace-nowrap ${
                 activeTab === tab.key
                   ? "border-[var(--orange)] text-[var(--orange)]"
                   : "border-transparent text-[var(--muted)] hover:text-[var(--text)]"
@@ -232,7 +281,8 @@ export default function OrdersPage() {
               <div
                 key={order.id}
                 style={{
-                  borderColor: activeTab === "قيد التحضير" ? "var(--yellow-primary)" : "var(--orange-primary)",
+                  borderColor:
+                    activeTab === "قيد التحضير" ? "var(--yellow-primary)" : "var(--orange-primary)",
                   borderWidth: activeTab === "قيد التحضير" ? "2px" : "1px",
                   boxShadow:
                     activeTab === "قيد التحضير"
@@ -245,9 +295,10 @@ export default function OrdersPage() {
               >
                 <OrderCard
                   order={order}
-                  onAccept={handleAccept}
+                  onConfirm={handleConfirm}
                   onReject={handleReject}
                   onReady={handleReady}
+                  busyId={busyId}
                 />
               </div>
             ))}
