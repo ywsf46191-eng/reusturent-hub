@@ -4,7 +4,7 @@ import { pathForRole, useAuth } from '../../context/AuthContext'
 import { FiEye, FiEyeOff } from 'react-icons/fi'
 
 export default function LoginPage() {
-  const { login, loginWithGoogle, loginWithFacebook, isFirebaseConfigured } = useAuth()
+  const { login, loginWithGoogle, isFirebaseConfigured } = useAuth()
   const navigate = useNavigate()
   const [email, setEmail] = useState('ahmed@example.com')
   const [password, setPassword] = useState('123456')
@@ -13,6 +13,10 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false)
 
   const finishLogin = (profile) => {
+    if (profile?.mustChangePassword) {
+      navigate('/change-password', { replace: true })
+      return
+    }
     if (profile?.role) navigate(pathForRole(profile.role))
     else navigate('/')
   }
@@ -31,12 +35,11 @@ export default function LoginPage() {
     }
   }
 
-  const onSocial = async (provider) => {
+  const onGoogle = async () => {
     setError('')
     setLoading(true)
     try {
-      const profile =
-        provider === 'google' ? await loginWithGoogle() : await loginWithFacebook()
+      const profile = await loginWithGoogle()
       finishLogin(profile)
     } catch (err) {
       const code = err?.code || ''
@@ -45,7 +48,7 @@ export default function LoginPage() {
       } else if (code.includes('account-exists')) {
         setError('هذا الإيميل مرتبط بطريقة دخول أخرى')
       } else {
-        setError(err.message || 'فشل الدخول الاجتماعي')
+        setError(err.message || 'فشل الدخول عبر Google')
       }
     } finally {
       setLoading(false)
@@ -112,26 +115,16 @@ export default function LoginPage() {
               className="social"
               style={{ color: '#ea4335' }}
               disabled={loading || !isFirebaseConfigured}
-              onClick={() => onSocial('google')}
-              title={isFirebaseConfigured ? 'Google' : 'فعّل Firebase أولاً'}
+              onClick={onGoogle}
+              title={isFirebaseConfigured ? 'الدخول عبر Google' : 'فعّل Firebase أولاً'}
             >
               G
-            </button>
-            <button
-              type="button"
-              className="social"
-              style={{ color: '#1877f2' }}
-              disabled={loading || !isFirebaseConfigured}
-              onClick={() => onSocial('facebook')}
-              title={isFirebaseConfigured ? 'Facebook' : 'فعّل Firebase أولاً'}
-            >
-              f
             </button>
           </div>
 
           {!isFirebaseConfigured && (
             <p className="auth-footer" style={{ fontSize: 12, opacity: 0.75 }}>
-              الدخول عبر Google / Facebook يحتاج تفعيل Firebase ومزوّدي الهوية من لوحة التحكم.
+              الدخول عبر Google يحتاج تفعيل Firebase من لوحة التحكم.
             </p>
           )}
 

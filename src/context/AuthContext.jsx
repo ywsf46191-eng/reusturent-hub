@@ -1,7 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import {
   createUserWithEmailAndPassword,
-  FacebookAuthProvider,
   GoogleAuthProvider,
   onAuthStateChanged,
   signInWithEmailAndPassword,
@@ -22,12 +21,12 @@ import {
 } from '../lib/accounts'
 import { ROLES } from '../data/mock'
 import { createManagedAccountViaFunction } from '../services/admin'
+import { createManagedAccountClient } from '../services/createManagedAccountClient'
 
 const AuthContext = createContext(null)
 
 const LOCAL_KEY = 'rh_user'
 const googleProvider = new GoogleAuthProvider()
-const facebookProvider = new FacebookAuthProvider()
 
 function readLocalUser() {
   try {
@@ -143,11 +142,21 @@ export function AuthProvider({ children }) {
 
   const login = async ({ email, password }) => {
     if (isFirebaseConfigured) {
-      const cred = await signInWithEmailAndPassword(auth, email, password)
-      const profile = await ensureUserProfile(cred.user, { provider: 'password' })
-      setUser(profile)
-      writeLocalUser(profile)
-      return profile
+      try {
+        const cred = await signInWithEmailAndPassword(auth, email, password)
+        const profile = await ensureUserProfile(cred.user, { provider: 'password' })
+        setUser(profile)
+        writeLocalUser(profile)
+        return profile
+      } catch (err) {
+        const code = err?.code || ''
+        if (code.includes('invalid-credential') || code.includes('wrong-password') || code.includes('user-not-found')) {
+          throw new Error(
+            'بيانات الدخول غير صحيحة — تأكد أن الحساب أُنشئ من لوحة الأدمن بنجاح، أو أنشئ الحساب من جديد'
+          )
+        }
+        throw err
+      }
     }
 
     const account = findAccount(email, password)
@@ -167,17 +176,6 @@ export function AuthProvider({ children }) {
     }
     const result = await signInWithPopup(auth, googleProvider)
     const profile = await ensureUserProfile(result.user, { provider: 'google' })
-    setUser(profile)
-    writeLocalUser(profile)
-    return profile
-  }
-
-  const loginWithFacebook = async () => {
-    if (!isFirebaseConfigured) {
-      throw new Error('فعّل Firebase لتسجيل الدخول عبر Facebook')
-    }
-    const result = await signInWithPopup(auth, facebookProvider)
-    const profile = await ensureUserProfile(result.user, { provider: 'facebook' })
     setUser(profile)
     writeLocalUser(profile)
     return profile
@@ -242,14 +240,26 @@ export function AuthProvider({ children }) {
     }
 
     if (isFirebaseConfigured) {
-      return createManagedAccountViaFunction({
-        name,
-        email,
-        password,
-        phone,
-        role,
-        businessName,
-      })
+      try {
+        return await createManagedAccountViaFunction({
+          name,
+          email,
+          password,
+          phone,
+          role,
+          businessName,
+        })
+      } catch {
+        // Cloud Functions may be unavailable (Spark plan) — create via secondary Auth app
+        return createManagedAccountClient({
+          name,
+          email,
+          password,
+          phone,
+          role,
+          businessName,
+        })
+      }
     }
 
     if (emailExists(email)) {
@@ -269,10 +279,19 @@ export function AuthProvider({ children }) {
       address: '',
       createdAt: new Date().toISOString(),
       createdByAdmin: true,
+      mustChangePassword: true,
     })
 
     setAccountsVersion((v) => v + 1)
     return publicProfile(account)
+  }
+
+  const refreshProfile = async () => {
+    if (!isFirebaseConfigured || !auth?.currentUser) return user
+    const profile = await ensureUserProfile(auth.currentUser)
+    setUser(profile)
+    writeLocalUser(profile)
+    return profile
   }
 
   const getAccounts = () => {
@@ -337,9 +356,9 @@ export function AuthProvider({ children }) {
     isFirebaseConfigured,
     login,
     loginWithGoogle,
-    loginWithFacebook,
     register,
     logout,
+    refreshProfile,
     createManagedAccount,
     getAccounts,
     deleteManagedAccount,

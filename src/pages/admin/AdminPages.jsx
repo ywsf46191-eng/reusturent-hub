@@ -4,12 +4,15 @@ import { StatusBadge } from '../../components/ui'
 import { useAuth } from '../../context/AuthContext'
 import {
   listSubscriptions,
+  listUsers,
+  deleteUserDoc,
+  deleteManagedAccountViaFunction,
   renewSubscription,
-  seedInitialDataViaFunction,
+  seedInitialData,
   sendSubscriptionReminder,
 } from '../../services/admin'
 import { getRestaurantOrderStats } from '../../services/orders'
-import { getSupportSettings, saveSupportSettings } from '../../services/restaurants'
+import { deleteRestaurant, getSupportSettings, listRestaurants, saveSupportSettings } from '../../services/restaurants'
 
 const PERIODS = [
   { days: 7, label: 'آخر 7 أيام' },
@@ -40,13 +43,24 @@ export function AdminDashboardPage() {
   const [loadingStats, setLoadingStats] = useState(false)
   const [statsError, setStatsError] = useState('')
 
+  const [seeding, setSeeding] = useState(false)
+
   const runSeed = async () => {
     setSeedMsg('')
+    setSeeding(true)
     try {
-      const result = await seedInitialDataViaFunction()
+      const result = await seedInitialData()
       setSeedMsg(`تمت تهيئة البيانات: ${result.restaurants} مطاعم و ${result.menuItems} أصناف`)
+      // refresh stats after seed
+      setPeriodDays((d) => d)
+      const rows = await getRestaurantOrderStats({ days: periodDays }).catch(() =>
+        mockRestaurantStats(periodDays)
+      )
+      setStats(rows.length ? rows : mockRestaurantStats(periodDays))
     } catch (err) {
-      setSeedMsg(err.message || 'فشلت تهيئة البيانات — تأكد من نشر Cloud Functions')
+      setSeedMsg(err.message || 'فشلت تهيئة البيانات')
+    } finally {
+      setSeeding(false)
     }
   }
 
@@ -106,12 +120,26 @@ export function AdminDashboardPage() {
           <p className="page-sub">ملخص المنصة وإحصائيات طلبات كل مطعم حسب المدة</p>
         </div>
         {isFirebaseConfigured && (
-          <button className="btn btn-primary" type="button" onClick={runSeed}>
-            تهيئة بيانات Firebase
+          <button
+            className="btn btn-primary"
+            type="button"
+            onClick={runSeed}
+            disabled={seeding}
+          >
+            {seeding ? 'جارٍ التهيئة...' : 'تهيئة بيانات Firebase'}
           </button>
         )}
       </div>
-      {seedMsg && <p className="page-sub">{seedMsg}</p>}
+      {seedMsg && (
+        <p
+          className="page-sub"
+          style={{
+            color: seedMsg.includes('تمت') ? 'var(--success)' : 'var(--danger)',
+          }}
+        >
+          {seedMsg}
+        </p>
+      )}
 
       <div className="stats">
         <div className="card stat">
@@ -214,11 +242,14 @@ export function AdminDashboardPage() {
 }
 
 export function AdminAccountsPage() {
-  const { createManagedAccount, getAccounts, deleteManagedAccount } = useAuth()
+  const { createManagedAccount, getAccounts, deleteManagedAccount, isFirebaseConfigured } = useAuth()
   const [tab, setTab] = useState('restaurants')
   const [showForm, setShowForm] = useState(false)
   const [error, setError] = useState('')
   const [ok, setOk] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [users, setUsers] = useState([])
+  const [places, setPlaces] = useState([])
   const [form, setForm] = useState({
     name: '',
     email: '',
@@ -228,10 +259,34 @@ export function AdminAccountsPage() {
     role: 'restaurant',
   })
 
-  const accounts = getAccounts()
-  const restaurants = accounts.filter((a) => a.role === 'restaurant')
-  const delivery = accounts.filter((a) => a.role === 'delivery')
-  const customers = accounts.filter((a) => a.role === 'customer')
+  const loadData = async () => {
+    setLoading(true)
+    setError('')
+    try {
+      if (isFirebaseConfigured) {
+        const [userRows, restaurantRows] = await Promise.all([listUsers(), listRestaurants()])
+        setUsers(userRows)
+        setPlaces(restaurantRows)
+      } else {
+        setUsers(getAccounts())
+        setPlaces(RESTAURANTS.map((r) => ({ ...r, mock: true })))
+      }
+    } catch (err) {
+      setError(err.message || 'تعذر تحميل الحسابات من Firebase')
+      setUsers(getAccounts())
+      setPlaces(RESTAURANTS.map((r) => ({ ...r, mock: true })))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    loadData()
+  }, [isFirebaseConfigured])
+
+  const restaurants = users.filter((a) => a.role === 'restaurant')
+  const delivery = users.filter((a) => a.role === 'delivery')
+  const customers = users.filter((a) => a.role === 'customer')
 
   const openCreate = (role) => {
     setForm({
@@ -266,8 +321,46 @@ export function AdminAccountsPage() {
         businessName: '',
         role: form.role,
       })
+      await loadData()
     } catch (err) {
       setError(err.message || 'فشل إنشاء الحساب')
+    }
+  }
+
+  const onDeleteUser = async (uid) => {
+    if (!window.confirm('هل تريد حذف هذا الحساب؟')) return
+    setError('')
+    try {
+      if (isFirebaseConfigured) {
+        try {
+          await deleteManagedAccountViaFunction(uid)
+        } catch {
+          await deleteUserDoc(uid)
+        }
+      } else {
+        deleteManagedAccount(uid)
+      }
+      setOk('تم حذف الحساب')
+      await loadData()
+    } catch (err) {
+      setError(err.message || 'فشل حذف الحساب')
+    }
+  }
+
+  const onDeletePlace = async (restaurantId) => {
+    if (!window.confirm('هل تريد حذف هذا المطعم من القائمة؟')) return
+    setError('')
+    try {
+      if (isFirebaseConfigured) {
+        await deleteRestaurant(restaurantId)
+        setOk('تم حذف المطعم من Firebase')
+      } else {
+        setPlaces((prev) => prev.filter((p) => p.id !== restaurantId))
+        setOk('تم إخفاء المطعم محلياً')
+      }
+      await loadData()
+    } catch (err) {
+      setError(err.message || 'فشل حذف المطعم')
     }
   }
 
@@ -291,9 +384,14 @@ export function AdminAccountsPage() {
       >
         <div>
           <h2 className="page-title">إدارة الحسابات</h2>
-          <p className="page-sub">إنشاء حسابات المطاعم والدليفري من هنا فقط</p>
+          <p className="page-sub">
+            إنشاء حسابات المطاعم والدليفري من هنا — الحساب يُنشأ في Firebase Auth مباشرة، وكلمة المرور مؤقتة ويُجبر تغييرها عند أول دخول
+          </p>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button className="btn btn-ghost" type="button" onClick={loadData} disabled={loading}>
+            تحديث القائمة
+          </button>
           <button className="btn btn-primary" onClick={() => openCreate('restaurant')}>
             + حساب مطعم
           </button>
@@ -369,13 +467,19 @@ export function AdminAccountsPage() {
           {ok}
         </div>
       )}
+      {error && !showForm && (
+        <div className="card" style={{ padding: 12, marginTop: 12, color: 'var(--danger)' }}>
+          {error}
+        </div>
+      )}
+      {loading && <p className="page-sub">جارٍ تحميل الحسابات...</p>}
 
       <div className="tabs">
         <button
           className={`tab${tab === 'restaurants' ? ' active' : ''}`}
           onClick={() => setTab('restaurants')}
         >
-          المطاعم ({restaurants.length})
+          المطاعم ({Math.max(restaurants.length, places.length)})
         </button>
         <button
           className={`tab${tab === 'delivery' ? ' active' : ''}`}
@@ -393,30 +497,41 @@ export function AdminAccountsPage() {
 
       {tab === 'restaurants' && (
         <div className="list">
-          {restaurants.length === 0 && (
-            <EmptyHint text="لا توجد حسابات مطاعم بعد — أنشئ حساباً من الزر أعلاه" />
+          {restaurants.length === 0 && places.length === 0 && (
+            <EmptyHint text="لا توجد حسابات مطاعم بعد — أنشئ حساباً من الزر أعلاه أو اضغط تهيئة بيانات Firebase من لوحة التحكم" />
           )}
           {restaurants.map((a) => (
             <AccountCard
               key={a.uid}
               account={a}
               roleLabel={roleLabel[a.role]}
-              onDelete={() => deleteManagedAccount(a.uid)}
+              onDelete={() => onDeleteUser(a.uid)}
             />
           ))}
-          {RESTAURANTS.map((r) => (
+          {places.map((r) => (
             <div
               key={r.id}
               className="card"
-              style={{ padding: 14, display: 'flex', justifyContent: 'space-between' }}
+              style={{ padding: 14, display: 'flex', justifyContent: 'space-between', gap: 12 }}
             >
               <div>
                 <strong>{r.name}</strong>
                 <div className="muted">
-                  واجهة عرض · {r.category} · ⭐ {r.rating}
+                  مطعم في القائمة · {r.category || r.cuisineType || '—'}
+                  {r.rating != null ? ` · ⭐ ${r.rating}` : ''}
                 </div>
               </div>
-              <StatusBadge status="active" />
+              <div style={{ textAlign: 'left' }}>
+                <StatusBadge status="active" />
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  style={{ marginTop: 8 }}
+                  onClick={() => onDeletePlace(r.id)}
+                >
+                  حذف
+                </button>
+              </div>
             </div>
           ))}
         </div>
@@ -432,7 +547,7 @@ export function AdminAccountsPage() {
               key={a.uid}
               account={a}
               roleLabel={roleLabel[a.role]}
-              onDelete={() => deleteManagedAccount(a.uid)}
+              onDelete={() => onDeleteUser(a.uid)}
             />
           ))}
         </div>
@@ -440,17 +555,33 @@ export function AdminAccountsPage() {
 
       {tab === 'users' && (
         <div className="list">
+          {customers.length === 0 && (
+            <EmptyHint text="لا يوجد عملاء مسجّلون بعد في Firebase" />
+          )}
           {customers.map((a) => (
             <div
               key={a.uid}
               className="card"
-              style={{ padding: 14, display: 'flex', gap: 12, alignItems: 'center' }}
+              style={{
+                padding: 14,
+                display: 'flex',
+                gap: 12,
+                alignItems: 'center',
+                justifyContent: 'space-between',
+              }}
             >
-              <div className="avatar">{(a.name || 'ع')[0]}</div>
-              <div>
-                <strong>{a.name}</strong>
-                <div className="muted">{a.email} · عميل</div>
+              <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+                <div className="avatar">{(a.name || 'ع')[0]}</div>
+                <div>
+                  <strong>{a.name || 'عميل'}</strong>
+                  <div className="muted">
+                    {a.email || '—'} · عميل
+                  </div>
+                </div>
               </div>
+              <button type="button" className="btn btn-ghost" onClick={() => onDeleteUser(a.uid)}>
+                حذف
+              </button>
             </div>
           ))}
         </div>

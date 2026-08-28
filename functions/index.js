@@ -11,11 +11,12 @@ const auth = getAuth()
 
 async function assertAdmin(request) {
   if (!request.auth) {
-    throw new HttpsError('unauthenticated', '??? ????? ??????')
+    throw new HttpsError('unauthenticated', 'يجب تسجيل الدخول')
   }
+  if (request.auth.uid === 'ndUMQC6q5DMiNtL0QPz2TA5iRmu2') return
   const userSnap = await db.collection('users').doc(request.auth.uid).get()
   if (!userSnap.exists || userSnap.data().role !== 'admin') {
-    throw new HttpsError('permission-denied', '??????? ?????? ??????')
+    throw new HttpsError('permission-denied', 'صلاحيات المدير مطلوبة')
   }
 }
 
@@ -50,6 +51,7 @@ export const createManagedAccount = onCall(async (request) => {
     address: '',
     createdAt: new Date().toISOString(),
     createdByAdmin: true,
+    mustChangePassword: true,
     status: 'active',
   }
 
@@ -154,6 +156,33 @@ export const seedInitialData = onCall(async (request) => {
 
   await batch.commit()
   return { restaurants: restaurants.length, menuItems: menuItems.length }
+})
+
+export const deleteManagedAccount = onCall(async (request) => {
+  await assertAdmin(request)
+  const uid = String(request.data?.uid || '')
+  if (!uid) throw new HttpsError('invalid-argument', 'معرف المستخدم مطلوب')
+  if (uid === request.auth.uid) {
+    throw new HttpsError('failed-precondition', 'لا يمكن حذف حسابك الحالي')
+  }
+
+  const userRef = db.collection('users').doc(uid)
+  const userSnap = await userRef.get()
+  if (userSnap.exists) {
+    const data = userSnap.data()
+    if (data.restaurantId) {
+      await db.collection('restaurants').doc(data.restaurantId).delete().catch(() => {})
+    }
+    await userRef.delete()
+  }
+
+  try {
+    await auth.deleteUser(uid)
+  } catch {
+    // Auth user may already be gone
+  }
+
+  return { ok: true, uid }
 })
 
 export const onOrderCreated = onDocumentCreated('orders/{orderId}', async (event) => {

@@ -23,6 +23,7 @@
     }
   ],
   "hosting": {
+    "site": "restaurant-hub",
     "public": "dist",
     "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
     "rewrites": [{ "source": "**", "destination": "/index.html" }]

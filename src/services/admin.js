@@ -1,3 +1,4 @@
+import { RESTAURANTS, MENU_ITEMS } from '../data/mock.js'
 import {
   requireDb,
   getFunctionsApi,
@@ -8,6 +9,8 @@ import {
   getDoc,
   addDoc,
   updateDoc,
+  deleteDoc,
+  setDoc,
   query,
   where,
   onSnapshot,
@@ -24,6 +27,73 @@ export async function createManagedAccountViaFunction(payload) {
 export async function seedInitialDataViaFunction() {
   const fn = httpsCallable(getFunctionsApi(), 'seedInitialData')
   const result = await fn()
+  return result.data
+}
+
+/** Seeds restaurants + menu from mock data without Cloud Functions. */
+export async function seedInitialDataClient() {
+  const db = requireDb()
+  let restaurants = 0
+  let menuItems = 0
+
+  for (const restaurant of RESTAURANTS) {
+    const { id, ...rest } = restaurant
+    await setDoc(
+      doc(db, 'restaurants', id),
+      {
+        ...rest,
+        active: true,
+        image: typeof rest.image === 'string' ? rest.image : rest.logoUrl || '',
+        logoUrl: typeof rest.logoUrl === 'string' ? rest.logoUrl : '',
+        updatedAt: serverTimestamp(),
+        createdAt: serverTimestamp(),
+      },
+      { merge: true }
+    )
+    restaurants += 1
+  }
+
+  for (const item of MENU_ITEMS) {
+    const { id, image, ...rest } = item
+    await setDoc(
+      doc(db, 'menuItems', id),
+      {
+        ...rest,
+        image: typeof image === 'string' ? image : '',
+        available: true,
+        updatedAt: serverTimestamp(),
+        createdAt: serverTimestamp(),
+      },
+      { merge: true }
+    )
+    menuItems += 1
+  }
+
+  return { restaurants, menuItems }
+}
+
+export async function seedInitialData() {
+  try {
+    return await seedInitialDataViaFunction()
+  } catch {
+    return seedInitialDataClient()
+  }
+}
+
+export async function listUsers() {
+  const db = requireDb()
+  const snap = await getDocs(collection(db, 'users'))
+  return snap.docs.map((d) => ({ uid: d.id, ...d.data() }))
+}
+
+export async function deleteUserDoc(uid) {
+  const db = requireDb()
+  await deleteDoc(doc(db, 'users', uid))
+}
+
+export async function deleteManagedAccountViaFunction(uid) {
+  const fn = httpsCallable(getFunctionsApi(), 'deleteManagedAccount')
+  const result = await fn({ uid })
   return result.data
 }
 

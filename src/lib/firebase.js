@@ -39,4 +39,4 @@ if (isFirebaseConfigured) {
   })
 }
 
-export { app, auth, db, storage, analytics }
+export { app, auth, db, storage, analytics, firebaseConfig }

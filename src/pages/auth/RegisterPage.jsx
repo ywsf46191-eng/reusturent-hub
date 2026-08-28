@@ -4,7 +4,7 @@ import { pathForRole, useAuth } from '../../context/AuthContext'
 import { FiEye, FiEyeOff } from 'react-icons/fi'
 
 export default function RegisterPage() {
-  const { register, loginWithGoogle, loginWithFacebook, isFirebaseConfigured } = useAuth()
+  const { register, loginWithGoogle, isFirebaseConfigured } = useAuth()
   const navigate = useNavigate()
   const [form, setForm] = useState({
     name: '',
@@ -35,12 +35,11 @@ export default function RegisterPage() {
     }
   }
 
-  const onSocial = async (provider) => {
+  const onGoogle = async () => {
     setError('')
     setLoading(true)
     try {
-      const profile =
-        provider === 'google' ? await loginWithGoogle() : await loginWithFacebook()
+      const profile = await loginWithGoogle()
       navigate(pathForRole(profile?.role || 'customer'))
     } catch (err) {
       const code = err?.code || ''
@@ -49,7 +48,7 @@ export default function RegisterPage() {
       } else if (code.includes('account-exists')) {
         setError('هذا الإيميل مرتبط بطريقة دخول أخرى')
       } else {
-        setError(err.message || 'فشل التسجيل الاجتماعي')
+        setError(err.message || 'فشل التسجيل عبر Google')
       }
     } finally {
       setLoading(false)
@@ -119,26 +118,16 @@ export default function RegisterPage() {
               className="social"
               style={{ color: '#ea4335' }}
               disabled={loading || !isFirebaseConfigured}
-              onClick={() => onSocial('google')}
-              title={isFirebaseConfigured ? 'Google' : 'فعّل Firebase أولاً'}
+              onClick={onGoogle}
+              title={isFirebaseConfigured ? 'التسجيل عبر Google' : 'فعّل Firebase أولاً'}
             >
               G
-            </button>
-            <button
-              type="button"
-              className="social"
-              style={{ color: '#1877f2' }}
-              disabled={loading || !isFirebaseConfigured}
-              onClick={() => onSocial('facebook')}
-              title={isFirebaseConfigured ? 'Facebook' : 'فعّل Firebase أولاً'}
-            >
-              f
             </button>
           </div>
 
           {!isFirebaseConfigured && (
             <p className="auth-footer" style={{ fontSize: 12, opacity: 0.75 }}>
-              التسجيل عبر Google / Facebook يحتاج تفعيل Firebase من لوحة التحكم.
+              التسجيل عبر Google يحتاج تفعيل Firebase من لوحة التحكم.
             </p>
           )}
 

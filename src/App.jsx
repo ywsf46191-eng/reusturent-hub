@@ -8,6 +8,7 @@ import {
 } from './layouts/Layouts'
 import  LoginPage  from './pages/auth/LoginPage'
 import  RegisterPage from './pages/auth/RegisterPage'
+import ForceChangePasswordPage from './pages/auth/ForceChangePasswordPage'
 import MerchantLayout from './layouts/MerchantLayout'
 import OrdersPage from './pages/merchant/dashboard/OrdersPage'
  import MenuPage from './pages/merchant/dashboard/MenuPage'
@@ -60,6 +61,7 @@ function Protected({ role }) {
   }
 
   if (!user) return <Navigate to="/login" replace />
+  if (user.mustChangePassword) return <Navigate to="/change-password" replace />
   if (role && user.role !== role) {
     return <Navigate to="/" replace />
   }
@@ -70,6 +72,7 @@ function Protected({ role }) {
 function Landing() {
   const { user } = useAuth()
   if (!user) return <Navigate to="/login" replace />
+  if (user.mustChangePassword) return <Navigate to="/change-password" replace />
   if (user.role === 'admin') return <Navigate to="/admin" replace />
   if (user.role === 'restaurant') return <Navigate to="/restaurant" replace />
   if (user.role === 'delivery') return <Navigate to="/delivery" replace />
@@ -82,6 +85,7 @@ export default function App() {
       <Route path="/" element={<Landing />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
+      <Route path="/change-password" element={<ForceChangePasswordPage />} />
 
       <Route element={<Protected role="customer" />}>
         <Route path="/app" element={<CustomerLayout />}>

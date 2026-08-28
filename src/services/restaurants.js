@@ -9,6 +9,7 @@ import {
   where,
   updateDoc,
   setDoc,
+  deleteDoc,
   serverTimestamp,
 } from './firestore.js'
 
@@ -124,6 +125,11 @@ export async function listRestaurants() {
   const db = requireDb()
   const snap = await getDocs(collection(db, 'restaurants'))
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }))
+}
+
+export async function deleteRestaurant(restaurantId) {
+  const db = requireDb()
+  await deleteDoc(doc(db, 'restaurants', restaurantId))
 }
 
 export async function getRestaurant(id) {
