@@ -207,8 +207,14 @@ export const deleteManagedAccount = onCall(async (request) => {
     await deleteByField('subscriptions', 'restaurantId', restaurantId)
     await deleteByField('menuItems', 'restaurantId', restaurantId)
     await deleteByField('menuCategories', 'restaurantId', restaurantId)
+    await deleteByField('orders', 'restaurantId', restaurantId)
+    await deleteByField('reviews', 'restaurantId', restaurantId)
     await db.collection('restaurants').doc(restaurantId).delete().catch(() => {})
   }
+
+  await deleteByField('orders', 'customerId', uid)
+  await deleteByField('reviews', 'customerId', uid)
+  await deleteByField('notifications', 'userId', uid)
 
   if (email) {
     await db.collection('accountEmails').doc(email).delete().catch(() => {})
@@ -230,13 +236,29 @@ export const onOrderCreated = onDocumentCreated('orders/{orderId}', async (event
   const order = event.data?.data()
   if (!order) return
 
+  let ownerId = order.restaurantOwnerId || ''
+  if (!ownerId && order.restaurantId) {
+    const restaurantSnap = await db.collection('restaurants').doc(order.restaurantId).get()
+    if (restaurantSnap.exists) ownerId = restaurantSnap.data().ownerId || ''
+    if (!ownerId) {
+      const mallSnap = await db.collection('malls').doc(order.restaurantId).get()
+      if (mallSnap.exists) ownerId = mallSnap.data().ownerId || ''
+    }
+    if (!ownerId) {
+      const storeSnap = await db.collection('stores').doc(order.restaurantId).get()
+      if (storeSnap.exists) ownerId = storeSnap.data().ownerId || ''
+    }
+  }
+  if (!ownerId) return
+
   await db.collection('notifications').add({
-    userId: order.restaurantOwnerId || order.restaurantId,
-    title: '??? ????',
-    body: `??? ???? ????? ${order.total} ????`,
-    type: 'delivery',
+    userId: ownerId,
+    title: 'طلب جديد',
+    body: `طلب جديد بقيمة ${order.total} شيكل`,
+    type: 'order',
     unread: true,
     orderId: event.params.orderId,
+    restaurantId: order.restaurantId || null,
     createdAt: FieldValue.serverTimestamp(),
   })
 })

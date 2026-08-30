@@ -2,11 +2,10 @@
 
 منصة طلبات أونلاين (واجهات عربية RTL) مبنية من تصاميم Figma، جاهزة للربط مع Firebase.
 
+- الموقع: https://restaurant-hub.web.app
+- المستودع: https://github.com/ywsf46191-eng/reusturent-hub
+
 ## المجلد
-
-كل شيء في مسار واحد:
-
-`C:\Users\Pc\Downloads\restauranthub`
 
 - `src/` كود التطبيق
 - `design-assets/` أصول وملفات التصميم المرجعية
@@ -15,7 +14,6 @@
 ## التشغيل
 
 ```bash
-cd C:\Users\Pc\Downloads\restauranthub
 npm install
 npm run dev
 ```

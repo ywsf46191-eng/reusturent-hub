@@ -60,7 +60,7 @@ import { subscribeMenuCategories } from '../../services/menuCategories'
 import { availabilityLabel, isItemAvailableNow } from '../../utils/availability'
 import { printInvoice } from '../../utils/invoice'
 import { formatOrderDate } from '../../utils/dateRange'
-import { listCustomerOrders, normalizeCustomerOrder } from '../../services/orders'
+import { cancelCustomerOrder, listCustomerOrders, normalizeCustomerOrder } from '../../services/orders'
 import { useRestaurants } from '../../hooks/useRestaurants'
 import {
   createSupportTicket,
@@ -798,6 +798,7 @@ export function AccountPage() {
   const [orders, setOrders] = useState([])
   const [loadingOrders, setLoadingOrders] = useState(false)
   const [ordersError, setOrdersError] = useState('')
+  const [cancelingId, setCancelingId] = useState('')
 
   useEffect(() => {
     if (tab === 'wallet') setTab('orders')
@@ -931,6 +932,29 @@ export function AccountPage() {
                   >
                     عرض / طباعة الفاتورة
                   </button>
+                  {o.status === 'new' && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      disabled={cancelingId === o.id}
+                      onClick={async () => {
+                        if (!window.confirm('هل تريد إلغاء هذا الطلب؟')) return
+                        setCancelingId(o.id)
+                        try {
+                          await cancelCustomerOrder(o.id)
+                          setOrders((prev) =>
+                            prev.map((row) => (row.id === o.id ? { ...row, status: 'canceled' } : row))
+                          )
+                        } catch (err) {
+                          window.alert(err.message || 'تعذر إلغاء الطلب')
+                        } finally {
+                          setCancelingId('')
+                        }
+                      }}
+                    >
+                      {cancelingId === o.id ? 'جارٍ الإلغاء...' : 'إلغاء الطلب'}
+                    </button>
+                  )}
                 </div>
               </div>
             </div>

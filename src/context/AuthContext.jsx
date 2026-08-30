@@ -193,8 +193,13 @@ export function AuthProvider({ children }) {
         }
         setUser(profile)
         writeLocalUser(profile)
-      } catch {
-        // أبقِ الجلسة المحلية عند خطأ شبكة مؤقت
+      } catch (err) {
+        const code = String(err?.code || err?.message || '')
+        if (code.includes('permission-denied') || code.includes('not-found')) {
+          await signOut(auth).catch(() => {})
+          setUser(null)
+          writeLocalUser(null)
+        }
       }
       setLoading(false)
     })

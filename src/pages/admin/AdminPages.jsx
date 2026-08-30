@@ -473,19 +473,23 @@ export function AdminAccountsPage() {
       if (isFirebaseConfigured) {
         try {
           await deleteManagedAccountViaFunction(uid)
+          setOk('تم حذف الحساب بالكامل — عند الدخول سيُطلب إنشاء حساب جديد')
         } catch {
           await purgeUserDataClient(uid, {
             email: account?.email,
             restaurantId,
           })
+          setOk(
+            'تم حذف بيانات الحساب من الموقع. إن بقي في Firebase Authentication احذفه من Console حتى يستطيع إنشاء حساب بنفس الإيميل.'
+          )
         }
         if (account?.email) {
           await removeAccountEmail(account.email).catch(() => {})
         }
       } else {
         deleteManagedAccount(uid)
+        setOk('تم حذف الحساب')
       }
-      setOk('تم حذف الحساب — عند محاولة الدخول سيُطلب منه إنشاء حساب جديد')
       await loadData()
     } catch (err) {
       setError(err.message || 'فشل حذف الحساب')

@@ -70,6 +70,8 @@ export async function updateStore(storeId, patch) {
 export async function deleteStore(storeId) {
   const db = requireDb()
   await deleteSubscriptionsForPlace({ storeId })
+  const items = await getDocs(query(collection(db, 'storeItems'), where('storeId', '==', storeId)))
+  await Promise.all(items.docs.map((d) => deleteDoc(d.ref)))
   await deleteDoc(doc(db, 'stores', storeId))
 }
 

@@ -190,7 +190,7 @@ export function subscribeRestaurants(callback) {
       callback(rows)
     },
     () => {
-      callback(getRestaurantsCache() || [])
+      /* أبقِ آخر لقطة ناجحة بدل إعادة كاش قديم بعد حذف */
     }
   )
 }

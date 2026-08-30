@@ -6,40 +6,70 @@ service firebase.storage {
       return request.auth != null;
     }
 
+    function isBootstrapAdmin() {
+      return signedIn() && (
+        request.auth.uid == 'jJj6guIVEGWOu5P1yl3gedZv67v1'
+        || request.auth.token.email == 'superadmin@gmail.com'
+        || request.auth.token.email == 'ywsf46191@gmail.com'
+      );
+    }
+
+    function userPath() {
+      return /databases/(default)/documents/users/$(request.auth.uid);
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin()
+        || (
+          signedIn()
+          && firestore.exists(userPath())
+          && firestore.get(userPath()).data.role == 'admin'
+        );
+    }
+
+    function ownsRestaurant(restaurantId) {
+      return signedIn()
+        && firestore.exists(/databases/(default)/documents/restaurants/$(restaurantId))
+        && (
+          firestore.get(/databases/(default)/documents/restaurants/$(restaurantId)).data.ownerId == request.auth.uid
+          || (
+            firestore.get(/databases/(default)/documents/restaurants/$(restaurantId)).data.get('ownerId', '') == ''
+            && firestore.exists(userPath())
+            && firestore.get(userPath()).data.get('restaurantId', '') == restaurantId
+          )
+        );
+    }
+
+    function validImage() {
+      return request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+
     match /menu/{restaurantId}/{fileName} {
       allow read: if true;
-      allow write: if signedIn()
-        && request.resource.size < 5 * 1024 * 1024
-        && request.resource.contentType.matches('image/.*');
+      allow write: if validImage() && (isAdmin() || ownsRestaurant(restaurantId));
     }
 
     match /restaurants/{restaurantId}/{fileName} {
       allow read: if true;
-      allow write: if signedIn()
-        && request.resource.size < 5 * 1024 * 1024
-        && request.resource.contentType.matches('image/.*');
+      allow write: if validImage() && (isAdmin() || ownsRestaurant(restaurantId));
     }
 
     match /stores/{storeId}/{fileName} {
       allow read: if true;
-      allow write: if signedIn()
-        && request.resource.size < 5 * 1024 * 1024
-        && request.resource.contentType.matches('image/.*');
+      allow write: if validImage() && isAdmin();
     }
 
     match /malls/{mallId}/{fileName} {
       allow read: if true;
-      allow write: if signedIn()
-        && request.resource.size < 5 * 1024 * 1024
-        && request.resource.contentType.matches('image/.*');
+      allow write: if validImage() && isAdmin();
     }
 
     match /receipts/{customerId}/{fileName} {
-      allow read: if signedIn();
+      allow read: if signedIn() && (request.auth.uid == customerId || isAdmin());
       allow write: if signedIn()
         && request.auth.uid == customerId
-        && request.resource.size < 5 * 1024 * 1024
-        && request.resource.contentType.matches('image/.*');
+        && validImage();
     }
   }
 }

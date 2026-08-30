@@ -94,6 +94,12 @@ export async function createManagedAccountClient({
 
     await setDoc(doc(db, 'users', cred.user.uid), profile)
     await syncAccountEmail(cred.user.uid, profile.email)
+    await setDoc(doc(db, 'wallets', cred.user.uid), {
+      userId: cred.user.uid,
+      balance: 0,
+      currency: 'ILS',
+      updatedAt: serverTimestamp(),
+    })
     await signOut(secondaryAuth)
 
     return {

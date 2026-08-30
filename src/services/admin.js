@@ -98,14 +98,28 @@ export async function deleteUserDoc(uid) {
   await deleteDoc(doc(db, 'users', uid))
 }
 
+async function deleteWhere(colName, field, value) {
+  if (!value) return
+  const db = requireDb()
+  const snap = await getDocs(query(collection(db, colName), where(field, '==', value)))
+  await Promise.all(snap.docs.map((d) => deleteDoc(d.ref)))
+}
+
 export async function purgeUserDataClient(uid, { email, restaurantId } = {}) {
   const { removeAccountEmail, removeAccountEmailsForUid } = await import('./accountEmails.js')
   if (email) await removeAccountEmail(email).catch(() => {})
   await removeAccountEmailsForUid(uid).catch(() => {})
+  await deleteWhere('orders', 'customerId', uid)
+  await deleteWhere('notifications', 'userId', uid)
+  await deleteWhere('reviews', 'customerId', uid)
   if (restaurantId) {
+    await deleteWhere('orders', 'restaurantId', restaurantId)
+    await deleteWhere('reviews', 'restaurantId', restaurantId)
     const { deleteRestaurant } = await import('./restaurants.js')
     await deleteRestaurant(restaurantId).catch(() => {})
   }
+  const db = requireDb()
+  await deleteDoc(doc(db, 'wallets', uid)).catch(() => {})
   await deleteUserDoc(uid)
 }
 

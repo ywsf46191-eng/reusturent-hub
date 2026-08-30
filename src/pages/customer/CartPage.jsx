@@ -17,10 +17,10 @@ import {
   enabledPaymentMethods,
   emptyPaymentInfo,
   getPaymentMethodDetails,
-  getRestaurant,
   loadLocalPaymentInfo,
   normalizePaymentInfo,
 } from '../../services/restaurants'
+import { resolvePlace } from '../../services/places'
 import { createOrder } from '../../services/orders'
 import { uploadOrderReceipt } from '../../services/firestore'
 
@@ -139,10 +139,10 @@ export function CartPage({ inModal = false, onClose }) {
       return
     }
 
-    getRestaurant(restaurantId)
+    resolvePlace(restaurantId)
       .then((data) => {
-        if (!data) {
-          setMessage('هذا المطعم لم يعد متاحاً — أفرغ السلة واختر مطعماً آخر')
+        if (!data || data.active === false) {
+          setMessage('هذا المكان لم يعد متاحاً — أفرغ السلة واختر مكاناً آخر')
           setPaymentInfo(emptyPayment)
           return
         }
@@ -207,9 +207,9 @@ export function CartPage({ inModal = false, onClose }) {
     setMessage('')
 
     try {
-      const liveRestaurant = await getRestaurant(restaurantId)
-      if (!liveRestaurant) {
-        setMessage('هذا المطعم لم يعد متاحاً — أفرغ السلة واختر مطعماً آخر')
+      const livePlace = await resolvePlace(restaurantId)
+      if (!livePlace || livePlace.active === false) {
+        setMessage('هذا المكان لم يعد متاحاً — أفرغ السلة واختر مكاناً آخر')
         setSubmitting(false)
         return
       }
@@ -223,7 +223,7 @@ export function CartPage({ inModal = false, onClose }) {
         customerId: user.uid,
         customer: { name: checkout.name.trim(), phone: checkout.phone.trim() },
         restaurantId,
-        restaurantName,
+        restaurantName: restaurantName || livePlace.name,
         items: cart.map((item) => ({
           id: item.id,
           name: item.name,

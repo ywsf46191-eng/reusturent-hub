@@ -70,6 +70,8 @@ export async function updateMall(mallId, patch) {
 export async function deleteMall(mallId) {
   const db = requireDb()
   await deleteSubscriptionsForPlace({ mallId })
+  const items = await getDocs(query(collection(db, 'mallItems'), where('mallId', '==', mallId)))
+  await Promise.all(items.docs.map((d) => deleteDoc(d.ref)))
   await deleteDoc(doc(db, 'malls', mallId))
 }
 

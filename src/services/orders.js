@@ -2,6 +2,7 @@ import {
   requireDb,
   collection,
   doc,
+  getDoc,
   getDocs,
   addDoc,
   updateDoc,
@@ -11,6 +12,7 @@ import {
   onSnapshot,
   serverTimestamp,
 } from './firestore.js'
+import { applyKnownDiscount, resolvePlace } from './places.js'
 
 export const ORDER_STATUS = {
   new: 'new',
@@ -69,17 +71,31 @@ export async function listRestaurantOrders(restaurantId) {
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }))
 }
 
+async function catalogItem(db, placeType, placeId, itemId) {
+  if (!itemId) return null
+  if (placeType === 'mall') {
+    const snap = await getDoc(doc(db, 'mallItems', itemId))
+    if (!snap.exists() || snap.data().mallId !== placeId) return null
+    return { id: snap.id, ...snap.data() }
+  }
+  if (placeType === 'store') {
+    const snap = await getDoc(doc(db, 'storeItems', itemId))
+    if (!snap.exists() || snap.data().storeId !== placeId) return null
+    return { id: snap.id, ...snap.data() }
+  }
+  const snap = await getDoc(doc(db, 'menuItems', itemId))
+  if (!snap.exists() || snap.data().restaurantId !== placeId) return null
+  return { id: snap.id, ...snap.data() }
+}
+
 export async function createOrder({
   customerId,
   customer,
   restaurantId,
   restaurantName,
   items,
-  subtotal,
   deliveryFee = 0,
-  discount = 0,
   discountCode = '',
-  total,
   address,
   notes = '',
   paymentMethod = 'transfer',
@@ -103,37 +119,74 @@ export async function createOrder({
     throw new Error('أصناف السلة من مطاعم مختلفة — أفرغ السلة وأعد الطلب من مطعم واحد')
   }
 
+  const place = await resolvePlace(restaurantId)
+  if (!place || place.active === false) {
+    throw new Error('هذا المكان لم يعد متاحاً — أفرغ السلة واختر مكاناً آخر')
+  }
+
   const db = requireDb()
-  const scopedItems = list.map((item) => ({
-    id: item.id || '',
-    name: item.name || '',
-    price: Number(item.price) || 0,
-    qty: Number(item.qty) || 1,
-    restaurantId,
-  }))
+  const scopedItems = []
+  for (const item of list) {
+    const live = await catalogItem(db, place.placeType, restaurantId, item.id)
+    if (!live) {
+      throw new Error(`الصنف «${item.name || item.id}» غير صالح أو لم يعد متاحاً`)
+    }
+    if (live.available === false) {
+      throw new Error(`الصنف «${live.name}» غير متاح`)
+    }
+    scopedItems.push({
+      id: live.id,
+      name: live.name || item.name || '',
+      price: Number(live.price) || 0,
+      qty: Math.max(1, Math.min(99, Number(item.qty) || 1)),
+      restaurantId,
+    })
+  }
+
+  const subtotal = scopedItems.reduce((sum, item) => sum + item.price * item.qty, 0)
+  const safeDeliveryFee = Number(place.fee != null ? place.fee : deliveryFee) || 0
+  const discount = applyKnownDiscount(discountCode, subtotal)
+  const total = Math.max(0, subtotal + safeDeliveryFee - discount)
+  const ownerId = place.ownerId || ''
 
   const docRef = await addDoc(collection(db, 'orders'), {
     customerId,
     customerName: customer?.name || customer,
     customerPhone: customer?.phone || '',
     restaurantId,
-    restaurantName: restaurantName || '',
+    restaurantOwnerId: ownerId || null,
+    restaurantName: restaurantName || place.name || '',
+    placeType: place.placeType,
     items: scopedItems,
-    subtotal: Number(subtotal ?? total),
-    deliveryFee: Number(deliveryFee) || 0,
-    discount: Number(discount) || 0,
-    discountCode: discountCode || '',
+    subtotal,
+    deliveryFee: safeDeliveryFee,
+    discount,
+    discountCode: String(discountCode || '').trim(),
     notes: notes || '',
     paymentMethod: paymentMethod || 'transfer',
     paymentNote: paymentNote || '',
     receiptUrl: receiptUrl || '',
     paymentConfirmed: false,
-    total: Number(total),
+    total,
     address: address || '',
     status: ORDER_STATUS.new,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   })
+
+  if (ownerId) {
+    await addDoc(collection(db, 'notifications'), {
+      userId: ownerId,
+      title: 'طلب جديد',
+      body: `طلب جديد بقيمة ${total} شيكل`,
+      type: 'order',
+      unread: true,
+      orderId: docRef.id,
+      restaurantId,
+      createdAt: serverTimestamp(),
+    }).catch(() => {})
+  }
+
   return { id: docRef.id }
 }
 
@@ -152,6 +205,11 @@ export async function confirmOrderReceived(orderId) {
     paymentConfirmed: true,
     confirmedAt: serverTimestamp(),
   })
+}
+
+export async function cancelCustomerOrder(orderId) {
+  if (!orderId) throw new Error('معرف الطلب مطلوب')
+  await updateOrderStatus(orderId, ORDER_STATUS.canceled)
 }
 
 function orderCreatedMs(order) {
