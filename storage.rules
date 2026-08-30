@@ -20,6 +20,20 @@ service firebase.storage {
         && request.resource.contentType.matches('image/.*');
     }
 
+    match /stores/{storeId}/{fileName} {
+      allow read: if true;
+      allow write: if signedIn()
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+
+    match /malls/{mallId}/{fileName} {
+      allow read: if true;
+      allow write: if signedIn()
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+
     match /receipts/{customerId}/{fileName} {
       allow read: if signedIn();
       allow write: if signedIn()

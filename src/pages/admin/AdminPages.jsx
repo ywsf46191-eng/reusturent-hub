@@ -1,39 +1,44 @@
 import { useEffect, useMemo, useState } from 'react'
-import { RESTAURANTS, SUBSCRIPTIONS } from '../../data/mock'
+import { CATEGORIES } from '../../data/mock'
 import { StatusBadge } from '../../components/ui'
+import { ChangePasswordForm } from '../../components/ChangePasswordForm'
 import { useAuth } from '../../context/AuthContext'
 import {
   listSubscriptions,
   listUsers,
-  deleteUserDoc,
+  listWallets,
+  listSupportTickets,
   deleteManagedAccountViaFunction,
+  purgeUserDataClient,
   renewSubscription,
   seedInitialData,
   sendSubscriptionReminder,
+  SUBSCRIPTION_TYPE_LABELS,
+  updateUserDoc,
 } from '../../services/admin'
 import { getRestaurantOrderStats } from '../../services/orders'
-import { deleteRestaurant, getSupportSettings, listRestaurants, saveSupportSettings } from '../../services/restaurants'
+import {
+  deleteRestaurant,
+  getSupportSettings,
+  listRestaurants,
+  saveSupportSettings,
+  updateRestaurant,
+} from '../../services/restaurants'
+import { APP_NAME, FIREBASE_EMAIL_TEMPLATE } from '../../lib/branding'
+import { removeAccountEmail, syncAccountEmail } from '../../services/accountEmails'
+import { AdminPlacesSection } from './AdminPlacesSection'
+
+const CUISINE_OPTIONS = CATEGORIES.filter((c) => c.id !== 'all')
+
+function normalizePlaceName(value) {
+  return String(value || '').trim().toLowerCase()
+}
 
 const PERIODS = [
   { days: 7, label: 'آخر 7 أيام' },
   { days: 30, label: 'آخر 30 يوم' },
   { days: 90, label: 'آخر 3 أشهر' },
 ]
-
-function mockRestaurantStats(days) {
-  const weights = { 7: 1, 30: 3.2, 90: 8 }
-  const factor = weights[days] || 1
-  return RESTAURANTS.map((r, index) => {
-    const orderCount = Math.max(0, Math.round((18 - index * 3) * factor))
-    const revenue = orderCount * (70 + index * 12)
-    return {
-      id: r.id,
-      name: r.name,
-      orderCount,
-      revenue,
-    }
-  }).sort((a, b) => b.orderCount - a.orderCount)
-}
 
 export function AdminDashboardPage() {
   const { isFirebaseConfigured } = useAuth()
@@ -51,12 +56,8 @@ export function AdminDashboardPage() {
     try {
       const result = await seedInitialData()
       setSeedMsg(`تمت تهيئة البيانات: ${result.restaurants} مطاعم و ${result.menuItems} أصناف`)
-      // refresh stats after seed
-      setPeriodDays((d) => d)
-      const rows = await getRestaurantOrderStats({ days: periodDays }).catch(() =>
-        mockRestaurantStats(periodDays)
-      )
-      setStats(rows.length ? rows : mockRestaurantStats(periodDays))
+      const rows = await getRestaurantOrderStats({ days: periodDays })
+      setStats(rows)
     } catch (err) {
       setSeedMsg(err.message || 'فشلت تهيئة البيانات')
     } finally {
@@ -72,7 +73,7 @@ export function AdminDashboardPage() {
       setStatsError('')
       try {
         if (!isFirebaseConfigured) {
-          if (!cancelled) setStats(mockRestaurantStats(periodDays))
+          if (!cancelled) setStats([])
           return
         }
         const rows = await getRestaurantOrderStats({ days: periodDays })
@@ -80,7 +81,7 @@ export function AdminDashboardPage() {
       } catch (err) {
         if (!cancelled) {
           setStatsError(err.message || 'تعذر تحميل إحصائيات المطاعم')
-          setStats(mockRestaurantStats(periodDays))
+          setStats([])
         }
       } finally {
         if (!cancelled) setLoadingStats(false)
@@ -242,12 +243,14 @@ export function AdminDashboardPage() {
 }
 
 export function AdminAccountsPage() {
-  const { createManagedAccount, getAccounts, deleteManagedAccount, isFirebaseConfigured } = useAuth()
+  const { createManagedAccount, deleteManagedAccount, isFirebaseConfigured } = useAuth()
   const [tab, setTab] = useState('restaurants')
   const [showForm, setShowForm] = useState(false)
+  const [editPlace, setEditPlace] = useState(null)
   const [error, setError] = useState('')
   const [ok, setOk] = useState('')
   const [loading, setLoading] = useState(false)
+  const [savingPlace, setSavingPlace] = useState(false)
   const [users, setUsers] = useState([])
   const [places, setPlaces] = useState([])
   const [form, setForm] = useState({
@@ -258,6 +261,18 @@ export function AdminAccountsPage() {
     businessName: '',
     role: 'restaurant',
   })
+  const [editForm, setEditForm] = useState({
+    email: '',
+    managerName: '',
+    phone: '',
+    name: '',
+    cuisineType: 'eastern',
+    fee: 10,
+    time: '',
+    rating: 4.5,
+    image: '',
+    logoUrl: '',
+  })
 
   const loadData = async () => {
     setLoading(true)
@@ -265,16 +280,19 @@ export function AdminAccountsPage() {
     try {
       if (isFirebaseConfigured) {
         const [userRows, restaurantRows] = await Promise.all([listUsers(), listRestaurants()])
+        await Promise.all(
+          userRows.filter((u) => u.email).map((u) => syncAccountEmail(u.uid, u.email).catch(() => {}))
+        )
         setUsers(userRows)
         setPlaces(restaurantRows)
       } else {
-        setUsers(getAccounts())
-        setPlaces(RESTAURANTS.map((r) => ({ ...r, mock: true })))
+        setUsers([])
+        setPlaces([])
       }
     } catch (err) {
       setError(err.message || 'تعذر تحميل الحسابات من Firebase')
-      setUsers(getAccounts())
-      setPlaces(RESTAURANTS.map((r) => ({ ...r, mock: true })))
+      setUsers([])
+      setPlaces([])
     } finally {
       setLoading(false)
     }
@@ -288,7 +306,61 @@ export function AdminAccountsPage() {
   const delivery = users.filter((a) => a.role === 'delivery')
   const customers = users.filter((a) => a.role === 'customer')
 
+  const findPlaceForAccount = (account) =>
+    places.find((p) => p.id === account.restaurantId || p.ownerId === account.uid) || null
+
+  const findAccountForPlace = (place) =>
+    users.find((u) => u.uid === place.ownerId || u.restaurantId === place.id) || null
+
+  const restaurantCount = places.length
+
+  const openEditRestaurant = (account, place) => {
+    setShowForm(false)
+    setEditPlace({ kind: 'restaurant', account, place })
+    setEditForm({
+      email: account?.email || '',
+      managerName: account?.name || '',
+      phone: account?.phone || '',
+      name: place?.name || account?.businessName || account?.name || '',
+      cuisineType: place?.cuisineType || place?.categoryId || 'eastern',
+      fee: place?.fee ?? 10,
+      time: place?.time || '',
+      rating: place?.rating ?? 4.5,
+      image: place?.image || '',
+      logoUrl: place?.logoUrl || '',
+    })
+    setError('')
+    setOk('')
+    setTab('restaurants')
+  }
+
+  const openEditPlace = (place) => {
+    const account = findAccountForPlace(place)
+    if (account) {
+      openEditRestaurant(account, place)
+      return
+    }
+    setShowForm(false)
+    setEditPlace({ kind: 'place', place })
+    setEditForm({
+      email: '',
+      managerName: '',
+      phone: '',
+      name: place.name || '',
+      cuisineType: place.cuisineType || place.categoryId || 'eastern',
+      fee: place.fee ?? 10,
+      time: place.time || '',
+      rating: place.rating ?? 4.5,
+      image: place.image || '',
+      logoUrl: place.logoUrl || '',
+    })
+    setError('')
+    setOk('')
+    setTab('restaurants')
+  }
+
   const openCreate = (role) => {
+    setEditPlace(null)
     setForm({
       name: '',
       email: '',
@@ -301,6 +373,71 @@ export function AdminAccountsPage() {
     setOk('')
     setShowForm(true)
     setTab(role === 'delivery' ? 'delivery' : 'restaurants')
+  }
+
+  const onSavePlace = async (e) => {
+    e.preventDefault()
+    if (!editPlace) return
+    setError('')
+    setOk('')
+    setSavingPlace(true)
+    try {
+      const cuisine = editForm.cuisineType || 'mixed'
+      const restaurantPatch = {
+        name: editForm.name.trim(),
+        cuisineType: cuisine,
+        categoryId: cuisine,
+        category: CUISINE_OPTIONS.find((c) => c.id === cuisine)?.name || '',
+        fee: Number(editForm.fee) || 0,
+        time: String(editForm.time || '').trim(),
+        rating: Number(editForm.rating) || 0,
+        image: String(editForm.image || '').trim(),
+        logoUrl: String(editForm.logoUrl || '').trim(),
+      }
+      if (!restaurantPatch.name) throw new Error('اسم المطعم مطلوب')
+
+      if (editPlace.kind === 'restaurant' && editPlace.account) {
+        const userPatch = {
+          name: editForm.managerName.trim() || editPlace.account.name,
+          phone: editForm.phone.trim(),
+          businessName: restaurantPatch.name,
+        }
+        if (isFirebaseConfigured) {
+          await updateUserDoc(editPlace.account.uid, userPatch)
+          if (editPlace.place?.id) {
+            await updateRestaurant(editPlace.place.id, restaurantPatch)
+          }
+          setOk('تم تحديث حساب المطعم ومعلوماته')
+        } else {
+          setOk('تم تحديث معلومات المطعم محلياً')
+        }
+      } else if (editPlace.kind === 'place' && editPlace.place?.id) {
+        if (isFirebaseConfigured && editPlace.place?.id) {
+          await updateRestaurant(editPlace.place.id, restaurantPatch)
+          setOk('تم تحديث معلومات المطعم')
+        } else {
+          setPlaces((prev) =>
+            prev.map((p) => (p.id === editPlace.place.id ? { ...p, ...restaurantPatch } : p))
+          )
+          setOk('تم تحديث معلومات المطعم محلياً')
+        }
+      }
+
+      setEditPlace(null)
+      await loadData()
+    } catch (err) {
+      setError(err.message || 'فشل تحديث المطعم')
+    } finally {
+      setSavingPlace(false)
+    }
+  }
+
+  const formatCreateError = (err) => {
+    const msg = String(err?.message || '')
+    if (msg.includes('email-already-in-use') || msg.includes('مستخدم مسبقاً')) {
+      return 'هذا الإيميل مستخدم مسبقاً — غيّر الإيميل أو احذف الحساب القديم من Firebase Authentication'
+    }
+    return msg || 'فشل إنشاء الحساب'
   }
 
   const onCreate = async (e) => {
@@ -323,24 +460,32 @@ export function AdminAccountsPage() {
       })
       await loadData()
     } catch (err) {
-      setError(err.message || 'فشل إنشاء الحساب')
+      setError(formatCreateError(err))
     }
   }
 
   const onDeleteUser = async (uid) => {
-    if (!window.confirm('هل تريد حذف هذا الحساب؟')) return
+    if (!window.confirm('هل تريد حذف هذا الحساب؟ لن يتمكن من تسجيل الدخول حتى ينشئ حساباً جديداً.')) return
     setError('')
+    const account = users.find((u) => u.uid === uid)
+    const restaurantId = account?.restaurantId || findPlaceForAccount(account || {})?.id
     try {
       if (isFirebaseConfigured) {
         try {
           await deleteManagedAccountViaFunction(uid)
         } catch {
-          await deleteUserDoc(uid)
+          await purgeUserDataClient(uid, {
+            email: account?.email,
+            restaurantId,
+          })
+        }
+        if (account?.email) {
+          await removeAccountEmail(account.email).catch(() => {})
         }
       } else {
         deleteManagedAccount(uid)
       }
-      setOk('تم حذف الحساب')
+      setOk('تم حذف الحساب — عند محاولة الدخول سيُطلب منه إنشاء حساب جديد')
       await loadData()
     } catch (err) {
       setError(err.message || 'فشل حذف الحساب')
@@ -462,6 +607,125 @@ export function AdminAccountsPage() {
         </form>
       )}
 
+      {editPlace && (
+        <form className="card" style={{ padding: 16, marginTop: 14 }} onSubmit={onSavePlace}>
+          <h3 style={{ marginTop: 0 }}>تعديل معلومات المطعم</h3>
+          <p className="muted" style={{ marginTop: 0 }}>
+            {editPlace.account?.uid
+              ? `حساب: ${editPlace.account.uid}`
+              : ''}
+            {editPlace.place?.id ? ` · مطعم: ${editPlace.place.id}` : ''}
+          </p>
+          {editForm.email && (
+            <div className="field">
+              <label>الإيميل (تسجيل الدخول)</label>
+              <input value={editForm.email} readOnly dir="ltr" style={{ opacity: 0.85 }} />
+            </div>
+          )}
+          {editPlace.kind === 'restaurant' && (
+            <>
+              <div className="field">
+                <label>اسم المسؤول</label>
+                <input
+                  value={editForm.managerName}
+                  onChange={(e) => setEditForm({ ...editForm, managerName: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="field">
+                <label>رقم الهاتف</label>
+                <input
+                  value={editForm.phone}
+                  onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
+                />
+              </div>
+            </>
+          )}
+          <div className="field">
+            <label>اسم المطعم</label>
+            <input
+              value={editForm.name}
+              onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+              required
+            />
+          </div>
+          <div className="field">
+            <label>نوع المطبخ</label>
+            <select
+              value={editForm.cuisineType}
+              onChange={(e) => setEditForm({ ...editForm, cuisineType: e.target.value })}
+            >
+              {CUISINE_OPTIONS.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="field">
+            <label>رسوم التوصيل (شيكل)</label>
+            <input
+              type="number"
+              min="0"
+              step="1"
+              value={editForm.fee}
+              onChange={(e) => setEditForm({ ...editForm, fee: e.target.value })}
+            />
+          </div>
+          <div className="field">
+            <label>وقت التوصيل</label>
+            <input
+              value={editForm.time}
+              onChange={(e) => setEditForm({ ...editForm, time: e.target.value })}
+              placeholder="مثال: 30-45 دقيقة"
+            />
+          </div>
+          <div className="field">
+            <label>التقييم</label>
+            <input
+              type="number"
+              min="0"
+              max="5"
+              step="0.1"
+              value={editForm.rating}
+              onChange={(e) => setEditForm({ ...editForm, rating: e.target.value })}
+            />
+          </div>
+          <div className="field">
+            <label>رابط صورة الغلاف</label>
+            <input
+              value={editForm.image}
+              onChange={(e) => setEditForm({ ...editForm, image: e.target.value })}
+              placeholder="https://..."
+              dir="ltr"
+            />
+          </div>
+          <div className="field">
+            <label>رابط الشعار</label>
+            <input
+              value={editForm.logoUrl}
+              onChange={(e) => setEditForm({ ...editForm, logoUrl: e.target.value })}
+              placeholder="https://..."
+              dir="ltr"
+            />
+          </div>
+          {error && <p style={{ color: 'var(--danger)' }}>{error}</p>}
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button className="btn btn-primary" type="submit" disabled={savingPlace}>
+              {savingPlace ? 'جارٍ الحفظ...' : 'حفظ التعديلات'}
+            </button>
+            <button
+              className="btn btn-ghost"
+              type="button"
+              onClick={() => setEditPlace(null)}
+              disabled={savingPlace}
+            >
+              إلغاء
+            </button>
+          </div>
+        </form>
+      )}
+
       {ok && (
         <div className="card" style={{ padding: 12, marginTop: 12, color: 'var(--success)' }}>
           {ok}
@@ -479,7 +743,7 @@ export function AdminAccountsPage() {
           className={`tab${tab === 'restaurants' ? ' active' : ''}`}
           onClick={() => setTab('restaurants')}
         >
-          المطاعم ({Math.max(restaurants.length, places.length)})
+          المطاعم ({restaurantCount})
         </button>
         <button
           className={`tab${tab === 'delivery' ? ' active' : ''}`}
@@ -493,47 +757,72 @@ export function AdminAccountsPage() {
         >
           العملاء ({customers.length})
         </button>
+        <button
+          className={`tab${tab === 'malls' ? ' active' : ''}`}
+          onClick={() => setTab('malls')}
+        >
+          المولات
+        </button>
+        <button
+          className={`tab${tab === 'stores' ? ' active' : ''}`}
+          onClick={() => setTab('stores')}
+        >
+          المتاجر
+        </button>
       </div>
 
       {tab === 'restaurants' && (
         <div className="list">
-          {restaurants.length === 0 && places.length === 0 && (
+          {restaurantCount === 0 && (
             <EmptyHint text="لا توجد حسابات مطاعم بعد — أنشئ حساباً من الزر أعلاه أو اضغط تهيئة بيانات Firebase من لوحة التحكم" />
           )}
-          {restaurants.map((a) => (
-            <AccountCard
-              key={a.uid}
-              account={a}
-              roleLabel={roleLabel[a.role]}
-              onDelete={() => onDeleteUser(a.uid)}
-            />
-          ))}
-          {places.map((r) => (
-            <div
-              key={r.id}
-              className="card"
-              style={{ padding: 14, display: 'flex', justifyContent: 'space-between', gap: 12 }}
-            >
-              <div>
-                <strong>{r.name}</strong>
-                <div className="muted">
-                  مطعم في القائمة · {r.category || r.cuisineType || '—'}
-                  {r.rating != null ? ` · ⭐ ${r.rating}` : ''}
+          {places.map((place) => {
+            const account = findAccountForPlace(place)
+            if (account) {
+              return (
+                <AccountCard
+                  key={place.id}
+                  account={account}
+                  roleLabel={roleLabel[account.role]}
+                  onEdit={() => openEditRestaurant(account, place)}
+                  onDelete={() => onDeleteUser(account.uid)}
+                />
+              )
+            }
+
+            return (
+              <div
+                key={place.id}
+                className="card"
+                style={{ padding: 14, display: 'flex', justifyContent: 'space-between', gap: 12 }}
+              >
+                <div>
+                  <strong>{place.name}</strong>
+                  <div className="muted">
+                    مطعم في القائمة · {place.category || place.cuisineType || '—'}
+                    {place.rating != null ? ` · ⭐ ${place.rating}` : ''}
+                  </div>
+                </div>
+                <div style={{ textAlign: 'left', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <StatusBadge status="active" />
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    onClick={() => openEditPlace(place)}
+                  >
+                    تعديل معلومات
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    onClick={() => onDeletePlace(place.id)}
+                  >
+                    حذف
+                  </button>
                 </div>
               </div>
-              <div style={{ textAlign: 'left' }}>
-                <StatusBadge status="active" />
-                <button
-                  type="button"
-                  className="btn btn-ghost"
-                  style={{ marginTop: 8 }}
-                  onClick={() => onDeletePlace(r.id)}
-                >
-                  حذف
-                </button>
-              </div>
-            </div>
-          ))}
+            )
+          })}
         </div>
       )}
 
@@ -586,6 +875,14 @@ export function AdminAccountsPage() {
           ))}
         </div>
       )}
+
+      {tab === 'malls' && (
+        <AdminPlacesSection kind="mall" isFirebaseConfigured={isFirebaseConfigured} />
+      )}
+
+      {tab === 'stores' && (
+        <AdminPlacesSection kind="store" isFirebaseConfigured={isFirebaseConfigured} />
+      )}
     </div>
   )
 }
@@ -594,7 +891,7 @@ function EmptyHint({ text }) {
   return <div className="empty card">{text}</div>
 }
 
-function AccountCard({ account, roleLabel, onDelete }) {
+function AccountCard({ account, roleLabel, onEdit, onDelete }) {
   return (
     <div
       className="card"
@@ -612,9 +909,14 @@ function AccountCard({ account, roleLabel, onDelete }) {
           </div>
         </div>
       </div>
-      <div style={{ textAlign: 'left' }}>
+      <div style={{ textAlign: 'left', display: 'flex', flexDirection: 'column', gap: 6 }}>
         <StatusBadge status="active" />
-        <button className="btn btn-ghost" style={{ marginTop: 8 }} onClick={onDelete}>
+        {onEdit && (
+          <button type="button" className="btn btn-outline" onClick={onEdit}>
+            تعديل معلومات
+          </button>
+        )}
+        <button type="button" className="btn btn-ghost" onClick={onDelete}>
           حذف
         </button>
       </div>
@@ -622,22 +924,7 @@ function AccountCard({ account, roleLabel, onDelete }) {
   )
 }
 
-const LOCAL_SUBS_KEY = 'rh_admin_subscriptions'
 const LOCAL_NOTIF_KEY = 'rh_merchant_notifications'
-
-function readLocalSubscriptions() {
-  try {
-    const raw = localStorage.getItem(LOCAL_SUBS_KEY)
-    if (raw) return JSON.parse(raw)
-  } catch {
-    // ignore
-  }
-  return SUBSCRIPTIONS.map((s) => ({ ...s }))
-}
-
-function writeLocalSubscriptions(list) {
-  localStorage.setItem(LOCAL_SUBS_KEY, JSON.stringify(list))
-}
 
 function pushLocalMerchantNotification(subscription) {
   try {
@@ -661,7 +948,8 @@ function pushLocalMerchantNotification(subscription) {
 
 export function AdminSubscriptionsPage() {
   const { isFirebaseConfigured } = useAuth()
-  const [items, setItems] = useState(() => readLocalSubscriptions())
+  const [items, setItems] = useState([])
+  const [loading, setLoading] = useState(true)
   const [busyId, setBusyId] = useState('')
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
@@ -669,15 +957,25 @@ export function AdminSubscriptionsPage() {
   useEffect(() => {
     let cancelled = false
     async function load() {
+      setLoading(true)
+      setError('')
       if (!isFirebaseConfigured) {
-        setItems(readLocalSubscriptions())
+        if (!cancelled) {
+          setItems([])
+          setLoading(false)
+        }
         return
       }
       try {
         const rows = await listSubscriptions()
-        if (!cancelled) setItems(rows.length ? rows : readLocalSubscriptions())
-      } catch {
-        if (!cancelled) setItems(readLocalSubscriptions())
+        if (!cancelled) setItems(rows)
+      } catch (err) {
+        if (!cancelled) {
+          setError(err.message || 'تعذر تحميل الاشتراكات')
+          setItems([])
+        }
+      } finally {
+        if (!cancelled) setLoading(false)
       }
     }
     load()
@@ -692,12 +990,12 @@ export function AdminSubscriptionsPage() {
     setMessage('')
     setError('')
     setBusyId(subscription.id)
-    try {
-      if (isFirebaseConfigured && subscription.restaurantId) {
-        await sendSubscriptionReminder(subscription)
-      } else {
-        pushLocalMerchantNotification(subscription)
-      }
+      try {
+        if (isFirebaseConfigured) {
+          await sendSubscriptionReminder(subscription)
+        } else {
+          pushLocalMerchantNotification(subscription)
+        }
       setMessage(`تم إرسال تذكير اشتراك إلى: ${subscription.name}`)
     } catch (err) {
       setError(err.message || 'فشل إرسال التذكير')
@@ -711,7 +1009,7 @@ export function AdminSubscriptionsPage() {
     setError('')
     setBusyId(subscription.id)
     try {
-      if (isFirebaseConfigured && !String(subscription.id).startsWith('s')) {
+      if (isFirebaseConfigured && !String(subscription.id).startsWith('local-')) {
         const result = await renewSubscription(subscription.id)
         setItems((prev) =>
           prev.map((s) =>
@@ -721,15 +1019,7 @@ export function AdminSubscriptionsPage() {
           )
         )
       } else {
-        const endsAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
-        const renew = endsAt.toLocaleDateString('ar', { day: 'numeric', month: 'long' })
-        const next = items.map((s) =>
-          s.id === subscription.id
-            ? { ...s, status: 'active', renew, endsAt: endsAt.toISOString() }
-            : s
-        )
-        setItems(next)
-        writeLocalSubscriptions(next)
+        throw new Error('تجديد الاشتراك متاح فقط عبر Firebase')
       }
       setMessage(`تم تجديد اشتراك ${subscription.name} لمدة 30 يوماً`)
     } catch (err) {
@@ -764,15 +1054,25 @@ export function AdminSubscriptionsPage() {
         </div>
       )}
 
+      {loading && <p className="muted">جارٍ التحميل...</p>}
+
       <h3>جميع الاشتراكات</h3>
       <div className="list">
+        {!loading && items.length === 0 && (
+          <EmptyHint text="لا توجد اشتراكات مسجّلة بعد" />
+        )}
         {items.map((s) => (
           <div key={s.id} className="card" style={{ padding: 14 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
               <div>
                 <strong>{s.name}</strong>
-                <div className="muted">{s.type === 'restaurant' ? 'مطعم' : s.type}</div>
-                <div className="muted">التجديد: {s.renew || '—'}</div>
+                <div className="muted">{SUBSCRIPTION_TYPE_LABELS[s.type] || s.type || '—'}</div>
+                <div className="muted">
+                  التجديد:{' '}
+                  {s.endsAt
+                    ? new Date(s.endsAt).toLocaleDateString('ar')
+                    : s.renew || '—'}
+                </div>
               </div>
               <div style={{ textAlign: 'left' }}>
                 <StatusBadge status={s.status} />
@@ -802,17 +1102,64 @@ export function AdminSubscriptionsPage() {
 }
 
 export function AdminMessagesPage() {
+  const { isFirebaseConfigured } = useAuth()
+  const [tickets, setTickets] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let cancelled = false
+    async function load() {
+      setLoading(true)
+      setError('')
+      if (!isFirebaseConfigured) {
+        if (!cancelled) {
+          setTickets([])
+          setLoading(false)
+        }
+        return
+      }
+      try {
+        const rows = await listSupportTickets()
+        if (!cancelled) setTickets(rows)
+      } catch (err) {
+        if (!cancelled) {
+          setError(err.message || 'تعذر تحميل الرسائل')
+          setTickets([])
+        }
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+    load()
+    return () => {
+      cancelled = true
+    }
+  }, [isFirebaseConfigured])
+
   return (
     <div>
       <h2 className="page-title">الرسائل</h2>
+      <p className="page-sub">رسائل الدعم المرسلة من العملاء</p>
+      {error && (
+        <div className="card" style={{ padding: 12, marginBottom: 12, color: 'var(--danger)' }}>
+          {error}
+        </div>
+      )}
+      {loading && <p className="muted">جارٍ التحميل...</p>}
       <div className="list" style={{ marginTop: 16 }}>
-        {[
-          ['مطعم الأصيل', 'نحتاج تفعيل الباقة الجديدة'],
-          ['شركة توصيل سريع', 'تم حل مشكلة السائقين'],
-        ].map(([from, msg]) => (
-          <div key={from} className="card" style={{ padding: 14 }}>
-            <strong>{from}</strong>
-            <div className="muted">{msg}</div>
+        {!loading && tickets.length === 0 && (
+          <EmptyHint text="لا توجد رسائل دعم حتى الآن" />
+        )}
+        {tickets.map((ticket) => (
+          <div key={ticket.id} className="card" style={{ padding: 14 }}>
+            <strong>{ticket.subject || ticket.userName || 'رسالة دعم'}</strong>
+            <div className="muted">{ticket.body || ticket.message || '—'}</div>
+            {(ticket.userEmail || ticket.email) && (
+              <div className="muted" style={{ marginTop: 6, fontSize: 12 }}>
+                {ticket.userEmail || ticket.email}
+              </div>
+            )}
           </div>
         ))}
       </div>
@@ -821,21 +1168,84 @@ export function AdminMessagesPage() {
 }
 
 export function AdminWalletsPage() {
+  const { isFirebaseConfigured } = useAuth()
+  const [wallets, setWallets] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let cancelled = false
+    async function load() {
+      setLoading(true)
+      setError('')
+      if (!isFirebaseConfigured) {
+        if (!cancelled) {
+          setWallets([])
+          setLoading(false)
+        }
+        return
+      }
+      try {
+        const rows = await listWallets()
+        if (!cancelled) setWallets(rows)
+      } catch (err) {
+        if (!cancelled) {
+          setError(err.message || 'تعذر تحميل المحافظ')
+          setWallets([])
+        }
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+    load()
+    return () => {
+      cancelled = true
+    }
+  }, [isFirebaseConfigured])
+
+  const totalBalance = wallets.reduce((sum, w) => sum + (Number(w.balance) || 0), 0)
+
   return (
     <div>
       <h2 className="page-title">المحافظ</h2>
+      <p className="page-sub">أرصدة محافظ المستخدمين من Firebase</p>
       <div className="stats">
         <div className="card stat">
           <span className="muted">إجمالي الأرصدة</span>
-          <strong>54,820</strong>
+          <strong>{totalBalance.toLocaleString('ar')}</strong>
+          <div className="muted">شيكل</div>
         </div>
         <div className="card stat">
-          <span className="muted">عمليات اليوم</span>
-          <strong>126</strong>
+          <span className="muted">عدد المحافظ</span>
+          <strong>{wallets.length}</strong>
         </div>
       </div>
-      <div className="card" style={{ padding: 16 }}>
-        جدول المحافظ والحركات — جاهز للربط مع مجموعة `wallets` في Firestore
+      {error && (
+        <div className="card" style={{ padding: 12, marginBottom: 12, color: 'var(--danger)' }}>
+          {error}
+        </div>
+      )}
+      {loading && <p className="muted">جارٍ التحميل...</p>}
+      <div className="list" style={{ marginTop: 16 }}>
+        {!loading && wallets.length === 0 && (
+          <EmptyHint text="لا توجد محافظ مسجّلة بعد" />
+        )}
+        {wallets.map((wallet) => (
+          <div key={wallet.id} className="card" style={{ padding: 14 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+              <div>
+                <strong>{wallet.userName}</strong>
+                <div className="muted">{wallet.userEmail}</div>
+                <div className="muted">{wallet.role}</div>
+              </div>
+              <div style={{ textAlign: 'left' }}>
+                <strong style={{ color: 'var(--orange)', fontSize: 20 }}>
+                  {(Number(wallet.balance) || 0).toLocaleString('ar')} {wallet.currency || 'شيكل'}
+                </strong>
+              </div>
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   )
@@ -855,6 +1265,17 @@ export function AdminSystemPage() {
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
+  const [copyMsg, setCopyMsg] = useState('')
+
+  const copyText = async (text, label) => {
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopyMsg(`تم نسخ ${label}`)
+      window.setTimeout(() => setCopyMsg(''), 2500)
+    } catch {
+      setCopyMsg('تعذر النسخ — انسخ يدوياً')
+    }
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -908,8 +1329,59 @@ export function AdminSystemPage() {
           التسجيل العام للعملاء فقط. حسابات المطاعم والدليفري تُنشأ من صفحة الحسابات.
         </p>
         <p className="muted">
-          حساب المدير: سجّل دخول بالإيميل <code>ywsf46191@gmail.com</code>
-          (UID: <code>ndUMQC6q5DMiNtL0QPz2TA5iRmu2</code>) — يُحوَّل تلقائياً لدور المدير.
+          حسابات المدير: <code>superadmin@gmail.com</code> و <code>ywsf46191@gmail.com</code>
+          — يُحوَّلان تلقائياً لدور المدير عند تسجيل الدخول.
+        </p>
+      </div>
+
+      <ChangePasswordForm />
+
+      <div className="card" style={{ padding: 18, marginTop: 16 }}>
+        <h3 style={{ marginTop: 0 }}>بريد إعادة تعيين كلمة المرور</h3>
+        <p className="muted">
+          رسائل Firebase قد تصل إلى «غير المرغوب فيه» لأن المرسل الافتراضي{' '}
+          <code>noreply@...firebaseapp.com</code>. لتظهر باسم {APP_NAME}:
+        </p>
+        <ol className="muted" style={{ lineHeight: 1.8, paddingInlineStart: 20 }}>
+          <li>
+            Firebase Console → Project Settings → General → Public-facing name ={' '}
+            <strong>{APP_NAME}</strong>
+          </li>
+          <li>
+            Authentication → Templates → Password reset → انسخ العنوان والنص أدناه
+          </li>
+          <li>
+            Authentication → Settings → Authorized domains → تأكد من وجود{' '}
+            <code>restaurant-hub.web.app</code>
+          </li>
+        </ol>
+        <div className="field">
+          <label>عنوان البريد (Subject)</label>
+          <textarea readOnly rows={2} value={FIREBASE_EMAIL_TEMPLATE.subject} />
+          <button
+            type="button"
+            className="btn btn-outline"
+            style={{ marginTop: 8 }}
+            onClick={() => copyText(FIREBASE_EMAIL_TEMPLATE.subject, 'العنوان')}
+          >
+            نسخ العنوان
+          </button>
+        </div>
+        <div className="field">
+          <label>نص البريد (Body)</label>
+          <textarea readOnly rows={10} value={FIREBASE_EMAIL_TEMPLATE.body} />
+          <button
+            type="button"
+            className="btn btn-outline"
+            style={{ marginTop: 8 }}
+            onClick={() => copyText(FIREBASE_EMAIL_TEMPLATE.body, 'النص')}
+          >
+            نسخ النص
+          </button>
+        </div>
+        {copyMsg && <p style={{ color: 'var(--success)', margin: 0 }}>{copyMsg}</p>}
+        <p className="muted" style={{ marginBottom: 0, fontSize: 13 }}>
+          لإرسال من نطاق بريد خاص (أقل spam) يحتاج SMTP مخصص في Firebase Blaze — اختياري لاحقاً.
         </p>
       </div>
 

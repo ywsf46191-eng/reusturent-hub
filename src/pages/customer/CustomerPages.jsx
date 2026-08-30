@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 
 import { useAuth } from '../../context/AuthContext'
+import { ChangePasswordForm } from '../../components/ChangePasswordForm'
 
 import {
 
@@ -15,8 +16,6 @@ import {
   MALL_SHOP_CATEGORIES,
 
   MALLS,
-
-  MENU_CATEGORIES,
 
   MENU_ITEMS,
 
@@ -52,21 +51,28 @@ import {
   FiUser,
 } from '../../components/icons'
 
-import { getSupportSettings, listRestaurants } from '../../services/restaurants'
+import { getSupportSettings, subscribeRestaurant } from '../../services/restaurants'
+import { getMall, listMallItems, subscribeMalls } from '../../services/malls'
+import { getStore, listStoreItems, subscribeStores } from '../../services/stores'
 
-import { listMenuItems } from '../../services/menu'
+import { subscribeMenuItems } from '../../services/menu'
+import { subscribeMenuCategories } from '../../services/menuCategories'
 import { availabilityLabel, isItemAvailableNow } from '../../utils/availability'
 import { printInvoice } from '../../utils/invoice'
-import { listCustomerOrders } from '../../services/orders'
+import { formatOrderDate } from '../../utils/dateRange'
+import { listCustomerOrders, normalizeCustomerOrder } from '../../services/orders'
+import { useRestaurants } from '../../hooks/useRestaurants'
+import {
+  createSupportTicket,
+  markNotificationsRead,
+  subscribeNotifications,
+} from '../../services/admin'
 
-function deriveCategories(items, allCategories) {
+function deriveCategories(items, restaurantCategories) {
+  if (!restaurantCategories?.length) return []
 
-  const ids = [...new Set(items.map((item) => item.categoryId))]
-
-  const matched = allCategories.filter((c) => ids.includes(c.id))
-
-  return matched.length ? matched : allCategories
-
+  const idsWithItems = new Set(items.map((item) => item.categoryId))
+  return restaurantCategories.filter((category) => idsWithItems.has(category.id))
 }
 
 
@@ -160,6 +166,7 @@ function PlaceDetailPage({
 
 
 
+      {categories.length > 0 && (
       <div className="tabs">
 
         {categories.map((c) => (
@@ -181,9 +188,15 @@ function PlaceDetailPage({
         ))}
 
       </div>
+      )}
 
 
 
+      {categories.length === 0 && (
+        <EmptyState text="لا توجد أقسام في قائمة هذا المطعم بعد" />
+      )}
+
+      {categories.length > 0 && (
       <div className="menu-grid">
 
         {filtered.map((item) => (
@@ -233,9 +246,11 @@ function PlaceDetailPage({
 
         ))}
 
-        {filtered.length === 0 && <EmptyState text="لا توجد أصناف في هذا التصنيف" />}
-
+        {filtered.length === 0 && (
+          <EmptyState text="لا توجد أصناف في هذا القسم" />
+        )}
       </div>
+      )}
 
       <Modal
         open={Boolean(selectedItem)}
@@ -284,64 +299,12 @@ function PlaceDetailPage({
 
 export function RestaurantsPage() {
 
-  const { user, isFirebaseConfigured } = useAuth()
+  const { user } = useAuth()
+  const { items, loading } = useRestaurants()
 
-  const [items, setItems] = useState(RESTAURANTS)
-
-
-
-  useEffect(() => {
-
-    if (!isFirebaseConfigured) {
-      setItems(
-        RESTAURANTS.map((r) => {
-          try {
-            const raw = localStorage.getItem(`rh_cuisine_${r.id}`)
-            if (raw) {
-              const local = JSON.parse(raw)
-              const cuisine = local.cuisineType || local.categoryId || r.cuisineType
-              return {
-                ...r,
-                cuisineType: cuisine,
-                categoryId: cuisine,
-                category: local.category || CATEGORIES.find((c) => c.id === cuisine)?.name || r.category,
-              }
-            }
-          } catch {
-            /* ignore */
-          }
-          return r
-        })
-      )
-      return
-    }
-
-    listRestaurants()
-
-      .then((data) => {
-
-        if (data.length) {
-          setItems(
-            data.map((r) => {
-              const cuisine = r.cuisineType || r.categoryId || 'mixed'
-              return {
-                ...r,
-                logoUrl: r.logoUrl || r.logo || r.image || '',
-                category: r.category || CATEGORIES.find((c) => c.id === cuisine)?.name || 'مطعم',
-                categoryId: cuisine,
-                cuisineType: cuisine,
-              }
-            })
-          )
-        }
-
-      })
-
-      .catch(() => {})
-
-  }, [isFirebaseConfigured])
-
-
+  if (loading) {
+    return <p className="page-sub">جارٍ تحميل المطاعم...</p>
+  }
 
   return (
 
@@ -372,20 +335,31 @@ export function RestaurantsPage() {
 
 
 export function MallsPage() {
+  const { user, isFirebaseConfigured } = useAuth()
+  const [items, setItems] = useState([])
+  const [loading, setLoading] = useState(true)
 
-  const { user } = useAuth()
+  useEffect(() => {
+    if (!isFirebaseConfigured) {
+      setItems(MALLS)
+      setLoading(false)
+      return undefined
+    }
+    return subscribeMalls((data) => {
+      setItems(data.filter((m) => m.active !== false))
+      setLoading(false)
+    })
+  }, [isFirebaseConfigured])
 
-
+  if (loading) {
+    return <p className="page-sub">جارٍ تحميل المولات...</p>
+  }
 
   return (
-
     <PlaceListing
-
       title="المولات"
-
       subtitle={`مرحبا، ${user?.name?.split(' ')[0] || 'أحمد'}`}
-
-      items={MALLS}
+      items={items}
 
       categories={MALL_CATEGORIES}
 
@@ -412,20 +386,31 @@ export function MallsPage() {
 
 
 export function StoresPage() {
+  const { user, isFirebaseConfigured } = useAuth()
+  const [items, setItems] = useState([])
+  const [loading, setLoading] = useState(true)
 
-  const { user } = useAuth()
+  useEffect(() => {
+    if (!isFirebaseConfigured) {
+      setItems(STORES)
+      setLoading(false)
+      return undefined
+    }
+    return subscribeStores((data) => {
+      setItems(data.filter((s) => s.active !== false))
+      setLoading(false)
+    })
+  }, [isFirebaseConfigured])
 
-
+  if (loading) {
+    return <p className="page-sub">جارٍ تحميل المتاجر...</p>
+  }
 
   return (
-
     <PlaceListing
-
       title="المتاجر"
-
       subtitle={`مرحبا، ${user?.name?.split(' ')[0] || 'أحمد'}`}
-
-      items={STORES}
+      items={items}
 
       categories={STORE_CATEGORIES}
 
@@ -459,45 +444,67 @@ export function RestaurantMenuPage() {
 
   const [restaurant, setRestaurant] = useState(
 
-    RESTAURANTS.find((r) => r.id === id) || RESTAURANTS[0]
+    RESTAURANTS.find((r) => r.id === id) || null
 
   )
 
   const [menu, setMenu] = useState(
-
-    MENU_ITEMS.filter((m) => m.restaurantId === (id || 'r1'))
-
+    MENU_ITEMS.filter((m) => m.restaurantId === id)
   )
+
+  const [categories, setCategories] = useState([])
+  const [missing, setMissing] = useState(false)
+  const [loadingPlace, setLoadingPlace] = useState(Boolean(isFirebaseConfigured))
 
 
 
   useEffect(() => {
 
-    if (!isFirebaseConfigured) return
+    if (!isFirebaseConfigured) {
+      setLoadingPlace(false)
+      return undefined
+    }
 
-    listRestaurants()
+    setMissing(false)
+    setLoadingPlace(true)
 
-      .then((data) => {
+    const unsubRestaurant = subscribeRestaurant(id, (found) => {
+      setLoadingPlace(false)
+      if (found) {
+        setRestaurant(found)
+        setMissing(false)
+      } else {
+        setRestaurant(null)
+        setMissing(true)
+      }
+    })
 
-        const found = data.find((r) => r.id === id)
+    const unsubMenu = subscribeMenuItems(id, (data) => {
+      setMenu(data)
+    })
 
-        if (found) setRestaurant(found)
+    const unsubCategories = subscribeMenuCategories(id, setCategories)
 
-      })
-
-      .catch(() => {})
-
-    listMenuItems(id)
-
-      .then((data) => {
-
-        if (data.length) setMenu(data)
-
-      })
-
-      .catch(() => {})
+    return () => {
+      unsubRestaurant()
+      unsubMenu()
+      unsubCategories()
+    }
 
   }, [id, isFirebaseConfigured])
+
+  if (loadingPlace) {
+    return <p className="page-sub">جارٍ تحميل المطعم...</p>
+  }
+
+  if (missing || !restaurant) {
+    return (
+      <div>
+        <Link to="/app" className="back-link">← رجوع للمطاعم</Link>
+        <EmptyState text="هذا المطعم غير متاح أو تم حذفه" />
+      </div>
+    )
+  }
 
 
 
@@ -511,7 +518,7 @@ export function RestaurantMenuPage() {
 
       backLabel="← رجوع للمطاعم"
 
-      allCategories={MENU_CATEGORIES}
+      allCategories={categories}
 
       items={menu}
 
@@ -543,13 +550,52 @@ export function MallShopPage() {
 
   const { id } = useParams()
 
-  const { addToCart } = useAuth()
+  const { addToCart, isFirebaseConfigured } = useAuth()
 
-  const mall = MALLS.find((s) => s.id === id) || MALLS[0]
+  const [mall, setMall] = useState(null)
+  const [products, setProducts] = useState([])
+  const [loading, setLoading] = useState(true)
 
-  const products = MALL_ITEMS.filter((item) => item.mallId === mall.id || item.storeId === mall.id)
+  useEffect(() => {
+    if (!isFirebaseConfigured) {
+      const fallback = MALLS.find((s) => s.id === id) || MALLS[0]
+      setMall(fallback)
+      setProducts(
+        MALL_ITEMS.filter((item) => item.mallId === fallback.id || item.storeId === fallback.id)
+      )
+      setLoading(false)
+      return
+    }
 
+    let cancelled = false
+    Promise.all([getMall(id), listMallItems(id)])
+      .then(([found, rows]) => {
+        if (cancelled) return
+        setMall(found)
+        setProducts(rows)
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setMall(null)
+          setProducts([])
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
 
+    return () => {
+      cancelled = true
+    }
+  }, [id, isFirebaseConfigured])
+
+  if (loading) {
+    return <p className="page-sub">جارٍ تحميل المول...</p>
+  }
+
+  if (!mall) {
+    return <EmptyState text="المول غير موجود أو تم حذفه" />
+  }
 
   return (
 
@@ -593,13 +639,50 @@ export function StoreShopPage() {
 
   const { id } = useParams()
 
-  const { addToCart } = useAuth()
+  const { addToCart, isFirebaseConfigured } = useAuth()
 
-  const store = STORES.find((m) => m.id === id) || STORES[0]
+  const [store, setStore] = useState(null)
+  const [products, setProducts] = useState([])
+  const [loading, setLoading] = useState(true)
 
-  const products = STORE_ITEMS.filter((item) => item.storeId === store.id)
+  useEffect(() => {
+    if (!isFirebaseConfigured) {
+      const fallback = STORES.find((m) => m.id === id) || STORES[0]
+      setStore(fallback)
+      setProducts(STORE_ITEMS.filter((item) => item.storeId === fallback.id))
+      setLoading(false)
+      return
+    }
 
+    let cancelled = false
+    Promise.all([getStore(id), listStoreItems(id)])
+      .then(([found, rows]) => {
+        if (cancelled) return
+        setStore(found)
+        setProducts(rows)
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setStore(null)
+          setProducts([])
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
 
+    return () => {
+      cancelled = true
+    }
+  }, [id, isFirebaseConfigured])
+
+  if (loading) {
+    return <p className="page-sub">جارٍ تحميل المتجر...</p>
+  }
+
+  if (!store) {
+    return <EmptyState text="المتجر غير موجود أو تم حذفه" />
+  }
 
   return (
 
@@ -712,8 +795,9 @@ export function TrackPage() {
 export function AccountPage() {
   const { user, isFirebaseConfigured } = useAuth()
   const [tab, setTab] = useState('orders')
-  const [orders, setOrders] = useState(ORDERS)
+  const [orders, setOrders] = useState([])
   const [loadingOrders, setLoadingOrders] = useState(false)
+  const [ordersError, setOrdersError] = useState('')
 
   useEffect(() => {
     if (tab === 'wallet') setTab('orders')
@@ -723,15 +807,22 @@ export function AccountPage() {
     let cancelled = false
     async function load() {
       if (!isFirebaseConfigured || !user?.uid) {
-        setOrders(ORDERS)
+        if (!cancelled) {
+          setOrders([])
+          setOrdersError('')
+        }
         return
       }
       setLoadingOrders(true)
+      setOrdersError('')
       try {
         const rows = await listCustomerOrders(user.uid)
-        if (!cancelled) setOrders(rows.length ? rows : ORDERS)
-      } catch {
-        if (!cancelled) setOrders(ORDERS)
+        if (!cancelled) setOrders(rows)
+      } catch (err) {
+        if (!cancelled) {
+          setOrders([])
+          setOrdersError(err.message || 'تعذر تحميل الطلبات من السيرفر')
+        }
       } finally {
         if (!cancelled) setLoadingOrders(false)
       }
@@ -742,14 +833,24 @@ export function AccountPage() {
     }
   }, [user, isFirebaseConfigured])
 
+  const formatItems = (order) => {
+    const items = order.items
+    if (typeof items === 'string') return items
+    return (items || [])
+      .map((item) =>
+        typeof item === 'string' ? item : `${item.name} × ${item.qty || 1}`
+      )
+      .join('، ')
+  }
+
   return (
     <div>
       <div className="profile-banner">
-        <div className="avatar">{(user?.name || 'أ')[0]}</div>
+        <div className="avatar">{(user?.name || 'ح')[0]}</div>
         <div>
-          <h2 style={{ margin: 0 }}>{user?.name || 'أحمد محمد السعيد'}</h2>
-          <div>{user?.email || 'ahmed@example.com'}</div>
-          <div>{user?.phone || '0501234567'}</div>
+          <h2 style={{ margin: 0 }}>{user?.name || 'حسابي'}</h2>
+          <div>{user?.email || '—'}</div>
+          <div>{user?.phone || '—'}</div>
         </div>
       </div>
 
@@ -758,10 +859,12 @@ export function AccountPage() {
           <span className="muted">طلب</span>
           <strong>{orders.length}</strong>
         </div>
-        <div className="card stat">
-          <span className="muted">تقييم</span>
-          <strong>{user?.rating ?? 4.8}</strong>
-        </div>
+        {user?.rating != null && (
+          <div className="card stat">
+            <span className="muted">تقييم</span>
+            <strong>{user.rating}</strong>
+          </div>
+        )}
       </div>
 
       <div className="tabs">
@@ -782,6 +885,14 @@ export function AccountPage() {
       {tab === 'orders' && (
         <div className="list">
           {loadingOrders && <p className="muted">جارٍ تحميل الطلبات...</p>}
+          {ordersError && (
+            <div className="card" style={{ padding: 12, color: 'var(--danger)' }}>
+              {ordersError}
+            </div>
+          )}
+          {!loadingOrders && !ordersError && orders.length === 0 && (
+            <EmptyState text="لا توجد طلبات بعد — اطلب من أي مطعم وستُحفظ طلباتك هنا على السيرفر" />
+          )}
           {orders.map((o) => (
             <div
               key={o.id}
@@ -797,17 +908,9 @@ export function AccountPage() {
               <div>
                 <strong>{o.restaurantName || o.restaurant || 'مطعم'}</strong>
                 <div className="muted">
-                  {o.date || o.id} • {String(o.id).slice(-6).toUpperCase()}
+                  {formatOrderDate(o)} • {String(o.id).slice(-6).toUpperCase()}
                 </div>
-                <div className="muted">
-                  {typeof o.items === 'string'
-                    ? o.items
-                    : (o.items || [])
-                        .map((item) =>
-                          typeof item === 'string' ? item : `${item.name} × ${item.qty || 1}`
-                        )
-                        .join('، ')}
-                </div>
+                <div className="muted">{formatItems(o)}</div>
                 <div style={{ color: 'var(--orange)', fontWeight: 800 }}>{o.total} شيكل</div>
               </div>
               <div style={{ textAlign: 'left' }}>
@@ -818,7 +921,7 @@ export function AccountPage() {
                     className="btn btn-primary"
                     onClick={() => {
                       try {
-                        printInvoice(o, {
+                        printInvoice(normalizeCustomerOrder(o), {
                           restaurantName: o.restaurantName || o.restaurant || 'المطعم',
                         })
                       } catch (err) {
@@ -836,16 +939,19 @@ export function AccountPage() {
       )}
 
       {tab === 'account' && (
-        <div className="card" style={{ padding: 16 }}>
-          <p>
-            <strong>المنطقة:</strong> {user?.region || 'الرياض'}
-          </p>
-          <p>
-            <strong>المنطقة الفرعية:</strong> {user?.subRegion || 'النزهة'}
-          </p>
-          <p>
-            <strong>العنوان:</strong> {user?.address || 'شارع الأمير محمد'}
-          </p>
+        <div>
+          <div className="card" style={{ padding: 16 }}>
+            <p>
+              <strong>المنطقة:</strong> {user?.region || 'الرياض'}
+            </p>
+            <p>
+              <strong>المنطقة الفرعية:</strong> {user?.subRegion || 'النزهة'}
+            </p>
+            <p>
+              <strong>العنوان:</strong> {user?.address || 'شارع الأمير محمد'}
+            </p>
+          </div>
+          <ChangePasswordForm />
         </div>
       )}
     </div>
@@ -855,84 +961,72 @@ export function AccountPage() {
 
 
 export function NotificationsPage() {
+  const { user, isFirebaseConfigured } = useAuth()
+  const [items, setItems] = useState([])
 
-  const [items, setItems] = useState(NOTIFICATIONS)
+  useEffect(() => {
+    if (!isFirebaseConfigured || !user?.uid) {
+      setItems(NOTIFICATIONS)
+      return undefined
+    }
+    return subscribeNotifications(user.uid, setItems)
+  }, [user, isFirebaseConfigured])
 
-
+  const formatTime = (n) => {
+    if (n.time) return n.time
+    const raw = n.createdAt
+    if (!raw) return ''
+    const date = typeof raw.toDate === 'function' ? raw.toDate() : new Date(raw)
+    if (Number.isNaN(date.getTime())) return ''
+    return date.toLocaleString('ar')
+  }
 
   return (
-
     <div>
-
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-
         <h2 className="page-title">الإشعارات</h2>
-
         <button
-
           className="btn btn-outline"
-
-          onClick={() => setItems((prev) => prev.map((n) => ({ ...n, unread: false })))}
-
+          onClick={() => {
+            if (isFirebaseConfigured) {
+              markNotificationsRead(items).catch(() => {})
+            }
+            setItems((prev) => prev.map((n) => ({ ...n, unread: false })))
+          }}
         >
-
           تحديد الكل كمقروء
-
         </button>
-
       </div>
-
       <div className="list" style={{ marginTop: 16 }}>
-
+        {items.length === 0 && <EmptyState text="لا توجد إشعارات حالياً" />}
         {items.map((n) => (
-
           <div key={n.id} className={`card notif${n.unread ? ' unread' : ''}`}>
-
             <div>
-
               {n.type === 'success'
-
                 ? '✅'
-
                 : n.type === 'offer'
-
                   ? '🏷️'
-
                   : n.type === 'delivery'
-
                     ? '🚚'
-
                     : 'ℹ️'}
-
             </div>
-
             <div>
-
               <strong>{n.title}</strong>
-
               <div className="muted">{n.body}</div>
-
-              <div className="muted">{n.time}</div>
-
+              <div className="muted">{formatTime(n)}</div>
             </div>
-
             {n.unread ? <div className="dot" /> : <span />}
-
           </div>
-
         ))}
-
       </div>
-
     </div>
-
   )
-
 }
 
 
 
 export function SupportPage() {
+  const { user, isFirebaseConfigured } = useAuth()
   const [settings, setSettings] = useState(() => ({
     title: 'الدعم',
     subtitle: 'كيف يمكننا مساعدتك؟ نحن هنا على مدار الساعة',
@@ -943,6 +1037,10 @@ export function SupportPage() {
     formTitle: 'أرسل رسالة',
     formSubtitle: 'صف مشكلتك وسنرد عليك خلال 24 ساعة',
   }))
+  const [subject, setSubject] = useState('')
+  const [details, setDetails] = useState('')
+  const [sending, setSending] = useState(false)
+  const [supportMsg, setSupportMsg] = useState('')
 
   useEffect(() => {
     let cancelled = false
@@ -955,6 +1053,35 @@ export function SupportPage() {
       cancelled = true
     }
   }, [])
+
+  const sendTicket = async () => {
+    if (!subject.trim() || !details.trim()) {
+      setSupportMsg('اكتب الموضوع والتفاصيل قبل الإرسال')
+      return
+    }
+    if (!isFirebaseConfigured || !user?.uid) {
+      setSupportMsg('سجّل الدخول مع تفعيل Firebase لإرسال الرسالة')
+      return
+    }
+    setSending(true)
+    setSupportMsg('')
+    try {
+      await createSupportTicket({
+        userId: user.uid,
+        subject: subject.trim(),
+        body: details.trim(),
+        email: user.email,
+        name: user.name,
+      })
+      setSubject('')
+      setDetails('')
+      setSupportMsg('تم إرسال رسالتك — سنراجعها من لوحة الإدارة')
+    } catch (err) {
+      setSupportMsg(err.message || 'تعذر إرسال الرسالة')
+    } finally {
+      setSending(false)
+    }
+  }
 
   const phoneHref = `tel:${String(settings.phone || '').replace(/\s+/g, '')}`
   const mailHref = `mailto:${settings.email || ''}`
@@ -1017,7 +1144,12 @@ export function SupportPage() {
             <FiMessageSquare size={16} aria-hidden />
             الموضوع
           </label>
-          <input className="input-framed" placeholder="مثال: مشكلة في طلب" />
+          <input
+            className="input-framed"
+            placeholder="مثال: مشكلة في طلب"
+            value={subject}
+            onChange={(e) => setSubject(e.target.value)}
+          />
         </div>
 
         <div className="field field-framed">
@@ -1029,12 +1161,25 @@ export function SupportPage() {
             className="input-framed"
             rows={5}
             placeholder="اكتب رسالتك هنا..."
+            value={details}
+            onChange={(e) => setDetails(e.target.value)}
           />
         </div>
 
-        <button type="button" className="btn btn-primary btn-with-icon">
+        {supportMsg && (
+          <p className="muted" style={{ color: supportMsg.includes('تم إرسال') ? 'var(--success)' : 'var(--danger)' }}>
+            {supportMsg}
+          </p>
+        )}
+
+        <button
+          type="button"
+          className="btn btn-primary btn-with-icon"
+          onClick={sendTicket}
+          disabled={sending}
+        >
           <FiSend size={18} aria-hidden />
-          إرسال الرسالة
+          {sending ? 'جارٍ الإرسال...' : 'إرسال الرسالة'}
         </button>
       </div>
     </div>

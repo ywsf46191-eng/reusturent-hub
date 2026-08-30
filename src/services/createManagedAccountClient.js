@@ -5,8 +5,12 @@ import {
   updateProfile,
   signOut,
 } from 'firebase/auth'
-import { doc, setDoc, collection, addDoc, serverTimestamp } from 'firebase/firestore'
+import { doc, setDoc, collection, serverTimestamp } from 'firebase/firestore'
 import { db, firebaseConfig } from '../lib/firebase.js'
+import { syncAccountEmail } from './accountEmails.js'
+import { formatAuthError } from '../lib/authErrors.js'
+import { ensureSubscriptionForPlace } from './subscriptions.js'
+import { clearRestaurantsCache } from './restaurants.js'
 
 /**
  * Creates Auth user via a secondary app so the admin session stays signed in.
@@ -78,20 +82,18 @@ export async function createManagedAccountClient({
         createdAt: serverTimestamp(),
       })
       profile.restaurantId = restaurantRef.id
+      clearRestaurantsCache()
 
-      await addDoc(collection(db, 'subscriptions'), {
+      await ensureSubscriptionForPlace({
+        type: 'restaurant',
+        name: businessName || name,
         restaurantId: restaurantRef.id,
         userId: cred.user.uid,
-        name: businessName || name,
-        type: 'restaurant',
-        renew: 'شهري',
-        status: 'active',
-        endsAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
-        createdAt: serverTimestamp(),
       })
     }
 
     await setDoc(doc(db, 'users', cred.user.uid), profile)
+    await syncAccountEmail(cred.user.uid, profile.email)
     await signOut(secondaryAuth)
 
     return {
@@ -101,6 +103,8 @@ export async function createManagedAccountClient({
       restaurantId: profile.restaurantId || null,
       mustChangePassword: true,
     }
+  } catch (err) {
+    throw formatAuthError(err, 'فشل إنشاء الحساب')
   } finally {
     try {
       await deleteApp(secondary)

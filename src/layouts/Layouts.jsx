@@ -8,6 +8,7 @@ import { AnimatedBackground } from '../components/AnimatedBackground'
 import { Modal } from '../components/Modal'
 import { NavIcons } from '../components/icons'
 import { CartPage } from '../pages/customer/CartPage'
+import { prefetchRestaurants } from '../services/restaurants'
 
 function useSidebar() {
   const [open, setOpen] = useState(() =>
@@ -89,7 +90,7 @@ function SidebarPanel({ links, user, roleLabel, onLogout, onNavigate }) {
 }
 
 export function CustomerLayout() {
-  const { user, logout } = useAuth()
+  const { user, logout, isFirebaseConfigured } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const sidebar = useSidebar()
@@ -114,6 +115,10 @@ export function CustomerLayout() {
     await logout()
     navigate('/login')
   }
+
+  useEffect(() => {
+    if (isFirebaseConfigured) prefetchRestaurants().catch(() => {})
+  }, [isFirebaseConfigured])
 
   useEffect(() => {
     if (location.pathname.startsWith('/app/cart')) {

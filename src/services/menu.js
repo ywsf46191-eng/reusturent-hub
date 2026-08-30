@@ -14,6 +14,10 @@ import {
 } from './firestore.js'
 
 export function subscribeMenuItems(restaurantId, callback) {
+  if (!restaurantId) {
+    callback([])
+    return () => {}
+  }
   const db = requireDb()
   const q = query(
     collection(db, 'menuItems'),
@@ -25,6 +29,7 @@ export function subscribeMenuItems(restaurantId, callback) {
 }
 
 export async function listMenuItems(restaurantId) {
+  if (!restaurantId) return []
   const db = requireDb()
   const q = query(
     collection(db, 'menuItems'),
@@ -35,11 +40,25 @@ export async function listMenuItems(restaurantId) {
 }
 
 export async function createMenuItem(restaurantId, payload) {
+  if (!restaurantId) {
+    throw new Error('معرف المطعم مطلوب لإضافة صنف')
+  }
   const db = requireDb()
   let imageUrl = payload.image || ''
+  let imageWarning = ''
 
   if (payload.imageFile) {
-    imageUrl = await uploadMenuImage(restaurantId, payload.imageFile)
+    try {
+      imageUrl = await uploadMenuImage(restaurantId, payload.imageFile)
+    } catch (err) {
+      if (payload.skipImageOnUploadError) {
+        imageWarning =
+          err.message ||
+          'تعذر رفع الصورة — تم حفظ الصنف بدون صورة. فعّل Firebase Storage ثم عدّل الصنف لإضافة صورة.'
+      } else {
+        throw err
+      }
+    }
   }
 
   const docRef = await addDoc(collection(db, 'menuItems'), {
@@ -55,7 +74,7 @@ export async function createMenuItem(restaurantId, payload) {
     createdAt: serverTimestamp(),
   })
 
-  return { id: docRef.id }
+  return { id: docRef.id, imageWarning }
 }
 
 export async function updateMenuItem(itemId, payload) {

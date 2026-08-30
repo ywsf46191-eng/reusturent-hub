@@ -1,16 +1,25 @@
-import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useState, useEffect } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { pathForRole, useAuth } from '../../context/AuthContext'
+import { APP_NAME } from '../../lib/branding'
 import { FiEye, FiEyeOff } from 'react-icons/fi'
 
 export default function LoginPage() {
   const { login, loginWithGoogle, isFirebaseConfigured } = useAuth()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const [email, setEmail] = useState('ahmed@example.com')
   const [password, setPassword] = useState('123456')
   const [error, setError] = useState('')
+  const [info, setInfo] = useState('')
   const [loading, setLoading] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
+
+  useEffect(() => {
+    if (searchParams.get('reset') === 'done') {
+      setInfo(`تم تغيير كلمة المرور بنجاح — سجّل الدخول إلى ${APP_NAME}`)
+    }
+  }, [searchParams])
 
   const finishLogin = (profile) => {
     if (profile?.mustChangePassword) {
@@ -46,7 +55,9 @@ export default function LoginPage() {
       if (code.includes('popup-closed')) {
         setError('تم إغلاق نافذة تسجيل الدخول')
       } else if (code.includes('account-exists')) {
-        setError('هذا الإيميل مرتبط بطريقة دخول أخرى')
+        setError('هذا الإيميل مرتبط بطريقة دخول أخرى — سجّل الدخول بالإيميل وكلمة المرور')
+      } else if (code.includes('popup-blocked')) {
+        setError('المتصفح منع نافذة Google — اسمح بالنوافذ المنبثقة وأعد المحاولة')
       } else {
         setError(err.message || 'فشل الدخول عبر Google')
       }
@@ -92,12 +103,13 @@ export default function LoginPage() {
             </div>
           </div>
           <div className="auth-row">
-            <a href="#">نسيت كلمة المرور؟</a>
+            <Link to="/forgot-password">نسيت كلمة المرور؟</Link>
             <label>
               <input type="checkbox" defaultChecked /> تذكرني
             </label>
           </div>
 
+          {info && <p style={{ color: '#86efac' }}>{info}</p>}
           {error && <p style={{ color: '#fca5a5' }}>{error}</p>}
 
           <button

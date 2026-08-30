@@ -40,6 +40,10 @@ export const PAYMENT_METHOD_LABELS = {
 }
 
 export function subscribeRestaurantOrders(restaurantId, callback) {
+  if (!restaurantId) {
+    callback([])
+    return () => {}
+  }
   const db = requireDb()
   const q = query(
     collection(db, 'orders'),
@@ -54,6 +58,7 @@ export function subscribeRestaurantOrders(restaurantId, callback) {
 }
 
 export async function listRestaurantOrders(restaurantId) {
+  if (!restaurantId) return []
   const db = requireDb()
   const q = query(
     collection(db, 'orders'),
@@ -81,14 +86,39 @@ export async function createOrder({
   paymentNote = '',
   receiptUrl = '',
 }) {
+  if (!restaurantId) {
+    throw new Error('معرف المطعم مطلوب — لا يمكن إرسال الطلب بدون مطعم محدد')
+  }
+  if (!customerId) {
+    throw new Error('يجب تسجيل الدخول لإرسال الطلب')
+  }
+  const list = Array.isArray(items) ? items : []
+  if (!list.length) {
+    throw new Error('السلة فارغة')
+  }
+  const foreign = list.find(
+    (item) => item?.restaurantId && item.restaurantId !== restaurantId
+  )
+  if (foreign) {
+    throw new Error('أصناف السلة من مطاعم مختلفة — أفرغ السلة وأعد الطلب من مطعم واحد')
+  }
+
   const db = requireDb()
+  const scopedItems = list.map((item) => ({
+    id: item.id || '',
+    name: item.name || '',
+    price: Number(item.price) || 0,
+    qty: Number(item.qty) || 1,
+    restaurantId,
+  }))
+
   const docRef = await addDoc(collection(db, 'orders'), {
     customerId,
     customerName: customer?.name || customer,
     customerPhone: customer?.phone || '',
     restaurantId,
-    restaurantName,
-    items,
+    restaurantName: restaurantName || '',
+    items: scopedItems,
     subtotal: Number(subtotal ?? total),
     deliveryFee: Number(deliveryFee) || 0,
     discount: Number(discount) || 0,
@@ -169,14 +199,45 @@ export async function getRestaurantOrderStats({ days = 7 } = {}) {
 }
 
 export async function listCustomerOrders(customerId) {
+  if (!customerId) return []
   const db = requireDb()
-  const q = query(
-    collection(db, 'orders'),
-    where('customerId', '==', customerId),
-    orderBy('createdAt', 'desc')
-  )
-  const snap = await getDocs(q)
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }))
+
+  const mapDocs = (snap) =>
+    snap.docs.map((d) => normalizeCustomerOrder({ id: d.id, ...d.data() }))
+
+  try {
+    const q = query(
+      collection(db, 'orders'),
+      where('customerId', '==', customerId),
+      orderBy('createdAt', 'desc')
+    )
+    const snap = await getDocs(q)
+    return mapDocs(snap)
+  } catch {
+    const q = query(collection(db, 'orders'), where('customerId', '==', customerId))
+    const snap = await getDocs(q)
+    return mapDocs(snap).sort((a, b) => orderCreatedMs(b) - orderCreatedMs(a))
+  }
+}
+
+/** يحوّل items من نص أو أي شكل إلى مصفوفة للعرض والفواتير */
+export function normalizeOrderItems(items) {
+  if (Array.isArray(items)) return items
+  if (typeof items === 'string' && items.trim()) {
+    return items
+      .split(/[،,]/)
+      .map((name) => ({ name: name.trim(), qty: 1, price: 0 }))
+      .filter((item) => item.name)
+  }
+  return []
+}
+
+export function normalizeCustomerOrder(order) {
+  if (!order) return order
+  return {
+    ...order,
+    items: normalizeOrderItems(order.items),
+  }
 }
 
 export function formatOrderForMerchant(order) {

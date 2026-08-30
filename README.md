@@ -33,7 +33,7 @@ npm run dev
 
 حسابات تجريبية:
 - عميل: `ahmed@example.com` / `123456`
-- مدير: `admin@restauranthub.com` / `123456`
+- مدير: `superadmin@gmail.com` / `Super12345_@`
 
 ### عميل
 - بعد الدخول: اختيار **مطاعم** أو **مولات**

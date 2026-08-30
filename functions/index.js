@@ -13,7 +13,10 @@ async function assertAdmin(request) {
   if (!request.auth) {
     throw new HttpsError('unauthenticated', 'يجب تسجيل الدخول')
   }
-  if (request.auth.uid === 'ndUMQC6q5DMiNtL0QPz2TA5iRmu2') return
+  const adminEmails = ['superadmin@gmail.com', 'ywsf46191@gmail.com']
+  const email = String(request.auth.token?.email || '').trim().toLowerCase()
+  if (request.auth.uid === 'jJj6guIVEGWOu5P1yl3gedZv67v1') return
+  if (adminEmails.includes(email)) return
   const userSnap = await db.collection('users').doc(request.auth.uid).get()
   if (!userSnap.exists || userSnap.data().role !== 'admin') {
     throw new HttpsError('permission-denied', 'صلاحيات المدير مطلوبة')
@@ -26,11 +29,11 @@ export const createManagedAccount = onCall(async (request) => {
   const { name, email, password, phone, role, businessName = '' } = request.data || {}
 
   if (!name || !email || !password || !phone || !role) {
-    throw new HttpsError('invalid-argument', '?????? ?????? ??? ??????')
+    throw new HttpsError('invalid-argument', 'جميع الحقول مطلوبة')
   }
 
   if (role !== 'restaurant' && role !== 'delivery') {
-    throw new HttpsError('invalid-argument', '????? ??? ?????')
+    throw new HttpsError('invalid-argument', 'الدور غير صالح')
   }
 
   const userRecord = await auth.createUser({
@@ -60,10 +63,10 @@ export const createManagedAccount = onCall(async (request) => {
     await restaurantRef.set({
       name: businessName || name,
       ownerId: userRecord.uid,
-      category: '??????',
-      categoryId: 'grills',
+      category: 'متنوع',
+      categoryId: 'mixed',
       rating: 5,
-      time: '30-45 ?????',
+      time: '30-45 دقيقة',
       fee: 10,
       minOrder: 50,
       badge: null,
@@ -77,7 +80,7 @@ export const createManagedAccount = onCall(async (request) => {
       restaurantId: restaurantRef.id,
       name: businessName || name,
       type: 'restaurant',
-      renew: '????',
+      renew: 'بعد شهر',
       status: 'active',
       endsAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
       createdAt: FieldValue.serverTimestamp(),
@@ -85,6 +88,15 @@ export const createManagedAccount = onCall(async (request) => {
   }
 
   await db.collection('users').doc(userRecord.uid).set(profile)
+
+  const emailKey = String(profile.email || '').trim().toLowerCase()
+  if (emailKey) {
+    await db.collection('accountEmails').doc(emailKey).set({
+      uid: userRecord.uid,
+      email: emailKey,
+      updatedAt: new Date().toISOString(),
+    })
+  }
 
   await db.collection('wallets').doc(userRecord.uid).set({
     userId: userRecord.uid,
@@ -158,6 +170,11 @@ export const seedInitialData = onCall(async (request) => {
   return { restaurants: restaurants.length, menuItems: menuItems.length }
 })
 
+async function deleteByField(col, field, value) {
+  const snap = await db.collection(col).where(field, '==', value).get()
+  await Promise.all(snap.docs.map((d) => d.ref.delete()))
+}
+
 export const deleteManagedAccount = onCall(async (request) => {
   await assertAdmin(request)
   const uid = String(request.data?.uid || '')
@@ -168,13 +185,37 @@ export const deleteManagedAccount = onCall(async (request) => {
 
   const userRef = db.collection('users').doc(uid)
   const userSnap = await userRef.get()
-  if (userSnap.exists) {
-    const data = userSnap.data()
-    if (data.restaurantId) {
-      await db.collection('restaurants').doc(data.restaurantId).delete().catch(() => {})
+  const data = userSnap.exists ? userSnap.data() : {}
+
+  let email = String(data.email || '').trim().toLowerCase()
+  if (!email) {
+    try {
+      const rec = await auth.getUser(uid)
+      email = String(rec.email || '').trim().toLowerCase()
+    } catch {
+      /* Auth user may already be gone */
     }
-    await userRef.delete()
   }
+
+  let restaurantId = data.restaurantId || ''
+  if (!restaurantId) {
+    const owned = await db.collection('restaurants').where('ownerId', '==', uid).get()
+    if (!owned.empty) restaurantId = owned.docs[0].id
+  }
+
+  if (restaurantId) {
+    await deleteByField('subscriptions', 'restaurantId', restaurantId)
+    await deleteByField('menuItems', 'restaurantId', restaurantId)
+    await deleteByField('menuCategories', 'restaurantId', restaurantId)
+    await db.collection('restaurants').doc(restaurantId).delete().catch(() => {})
+  }
+
+  if (email) {
+    await db.collection('accountEmails').doc(email).delete().catch(() => {})
+  }
+  await deleteByField('accountEmails', 'uid', uid)
+  await db.collection('wallets').doc(uid).delete().catch(() => {})
+  await userRef.delete().catch(() => {})
 
   try {
     await auth.deleteUser(uid)

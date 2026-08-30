@@ -39,7 +39,7 @@ export default function RegisterPage() {
     setError('')
     setLoading(true)
     try {
-      const profile = await loginWithGoogle()
+      const profile = await loginWithGoogle({ createIfMissing: true })
       navigate(pathForRole(profile?.role || 'customer'))
     } catch (err) {
       const code = err?.code || ''

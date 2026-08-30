@@ -11,9 +11,18 @@ export const CATEGORIES = [
 
 export const MENU_CATEGORIES = [
   { id: 'grills', name: 'المشويات' },
+  { id: 'main', name: 'الأطباق الرئيسية' },
+  { id: 'appetizers', name: 'المقبلات' },
   { id: 'sides', name: 'الأطباق الجانبية' },
+  { id: 'sandwiches', name: 'الساندويتشات' },
+  { id: 'salads', name: 'السلطات' },
+  { id: 'soups', name: 'الشوربات' },
+  { id: 'seafood', name: 'مأكولات بحرية' },
+  { id: 'breakfast', name: 'فطور' },
+  { id: 'kids', name: 'وجبات أطفال' },
   { id: 'drinks', name: 'المشروبات' },
   { id: 'desserts', name: 'الحلويات' },
+  { id: 'offers', name: 'عروض' },
 ]
 
 export const RESTAURANTS = [

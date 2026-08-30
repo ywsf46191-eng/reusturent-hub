@@ -3,9 +3,9 @@ const ACCOUNTS_KEY = 'rh_accounts'
 const SEED = [
   {
     uid: 'seed-admin',
-    name: 'أحمد السعيد',
-    email: 'admin@restauranthub.com',
-    password: '123456',
+    name: 'Super Admin',
+    email: 'superadmin@gmail.com',
+    password: 'Super12345_@',
     phone: '0500000000',
     role: 'admin',
     region: 'الرياض',

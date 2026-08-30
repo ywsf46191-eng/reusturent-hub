@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { FiPlus, FiEdit2, FiTrash2 } from "react-icons/fi";
 import { GiChefToque } from "react-icons/gi";
-import { MENU_CATEGORIES } from "../../../data/mock.js";
 import AddItemModal from "./AddItemModal";
+import { MenuCategoriesPanel } from "../../../components/MenuCategoriesPanel.jsx";
 import { useAuth } from "../../../context/AuthContext";
+import { useOwnedRestaurantId } from "../../../hooks/useOwnedRestaurantId";
 import {
   createMenuItem,
   deleteMenuItem,
@@ -11,6 +12,7 @@ import {
   toggleMenuItemAvailability,
   updateMenuItem,
 } from "../../../services/menu";
+import { subscribeMenuCategories } from "../../../services/menuCategories";
 import { availabilityLabel } from "../../../utils/availability";
 
 function CategoryTabs({ categories, active, onChange, items }) {
@@ -93,35 +95,79 @@ function MenuItemCard({ item, onToggle, onDelete, onEdit }) {
 
 export default function MenuPage() {
   const { user, isFirebaseConfigured } = useAuth();
-  const [activeCategory, setActiveCategory] = useState("grills");
+  const [activeCategory, setActiveCategory] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [items, setItems] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [saving, setSaving] = useState(false);
-  const restaurantId = user?.restaurantId || "r1";
+  const [message, setMessage] = useState("");
+  const restaurantId = useOwnedRestaurantId(user);
 
   useEffect(() => {
-    if (!isFirebaseConfigured || !restaurantId) return undefined;
-    return subscribeMenuItems(restaurantId, setItems);
+    if (!restaurantId) {
+      setItems([]);
+      setCategories([]);
+      return undefined;
+    }
+    if (!isFirebaseConfigured) return undefined;
+
+    const unsubItems = subscribeMenuItems(restaurantId, setItems);
+    const unsubCategories = subscribeMenuCategories(restaurantId, setCategories);
+    return () => {
+      unsubItems();
+      unsubCategories();
+    };
   }, [isFirebaseConfigured, restaurantId]);
+
+  useEffect(() => {
+    if (!categories.length) {
+      setActiveCategory("");
+      return;
+    }
+    if (!categories.find((cat) => cat.id === activeCategory)) {
+      setActiveCategory(categories[0].id);
+    }
+  }, [categories, activeCategory]);
 
   const handleSave = async (payload) => {
     if (!isFirebaseConfigured) return;
     setSaving(true);
     try {
-      if (payload.id) {
-        await updateMenuItem(payload.id, {
-          name: payload.name,
-          description: payload.description,
-          price: payload.price,
-          categoryId: payload.categoryId,
-          availableFrom: payload.availableFrom || "",
-          availableTo: payload.availableTo || "",
-          imageFile: payload.imageFile,
-          restaurantId,
-        });
-      } else {
-        await createMenuItem(restaurantId, payload);
+      const savePayload = async (data) => {
+        if (data.id) {
+          await updateMenuItem(data.id, {
+            name: data.name,
+            description: data.description,
+            price: data.price,
+            categoryId: data.categoryId,
+            availableFrom: data.availableFrom || "",
+            availableTo: data.availableTo || "",
+            imageFile: data.imageFile,
+            restaurantId,
+          });
+          return { imageWarning: "" };
+        }
+        return createMenuItem(restaurantId, data);
+      };
+
+      try {
+        await savePayload(payload);
+      } catch (err) {
+        if (
+          payload.imageFile &&
+          window.confirm(
+            `${err.message || "تعذر رفع الصورة"}\n\nهل تريد حفظ الصنف بدون صورة؟`
+          )
+        ) {
+          await savePayload({
+            ...payload,
+            imageFile: null,
+            skipImageOnUploadError: true,
+          });
+        } else {
+          throw err;
+        }
       }
       setIsModalOpen(false);
       setEditing(null);
@@ -154,7 +200,7 @@ export default function MenuPage() {
             setEditing(null);
             setIsModalOpen(true);
           }}
-          disabled={!isFirebaseConfigured || saving}
+          disabled={!isFirebaseConfigured || saving || categories.length === 0}
           className="order-2 sm:order-2 self-start inline-flex items-center gap-2 bg-[var(--orange)] hover:bg-[var(--orange-dark)] transition text-white text-sm font-medium px-4 py-2 rounded-full cursor-pointer disabled:opacity-60"
         >
           إضافة صنف
@@ -162,16 +208,36 @@ export default function MenuPage() {
         </button>
       </div>
 
-      <div className="mb-6">
-        <CategoryTabs
-          categories={MENU_CATEGORIES}
-          active={activeCategory}
-          onChange={setActiveCategory}
-          items={items}
-        />
-      </div>
+      {message && (
+        <p className="text-sm mb-4" style={{ color: message.includes("فشل") || message.includes("لا يمكن") ? "var(--danger)" : "var(--success)" }}>
+          {message}
+        </p>
+      )}
 
-      {activeItems.length > 0 ? (
+      <MenuCategoriesPanel
+        compact
+        restaurantId={restaurantId}
+        categories={categories}
+        items={items}
+        onMessage={setMessage}
+      />
+
+      {categories.length > 0 && (
+        <div className="mb-6">
+          <CategoryTabs
+            categories={categories}
+            active={activeCategory}
+            onChange={setActiveCategory}
+            items={items}
+          />
+        </div>
+      )}
+
+      {categories.length === 0 ? (
+        <p className="text-sm text-[var(--muted)] text-center py-12">
+          ابدأ بإضافة قسم واحد على الأقل، ثم أضف الأصناف داخله.
+        </p>
+      ) : activeItems.length > 0 ? (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {activeItems.map((item) => (
             <MenuItemCard
@@ -188,7 +254,7 @@ export default function MenuPage() {
         </div>
       ) : (
         <p className="text-sm text-[var(--muted)] text-center py-12">
-          لا يوجد أصناف بهذا التصنيف بعد.
+          لا يوجد أصناف في هذا القسم بعد.
         </p>
       )}
 
@@ -201,6 +267,7 @@ export default function MenuPage() {
         onSave={handleSave}
         loading={saving}
         initialItem={editing}
+        categories={categories}
       />
     </div>
   );

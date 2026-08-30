@@ -1,16 +1,21 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import {
   createUserWithEmailAndPassword,
+  EmailAuthProvider,
   GoogleAuthProvider,
   onAuthStateChanged,
+  reauthenticateWithCredential,
+  fetchSignInMethodsForEmail,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updatePassword,
   updateProfile,
 } from 'firebase/auth'
 import { doc, getDoc, setDoc } from 'firebase/firestore'
 import { auth, db, isFirebaseConfigured } from '../lib/firebase'
-import { isAdminUid } from '../lib/adminUids'
+import { isAdminAccount } from '../lib/adminUids'
 import {
   emailExists,
   findAccount,
@@ -22,11 +27,58 @@ import {
 import { ROLES } from '../data/mock'
 import { createManagedAccountViaFunction } from '../services/admin'
 import { createManagedAccountClient } from '../services/createManagedAccountClient'
+import { getRestaurantByOwner, prefetchRestaurants } from '../services/restaurants'
+import { APP_NAME, APP_URL } from '../lib/branding'
+import { formatAuthError, NO_ACCOUNT_MESSAGE, LOGIN_FAILED_MESSAGE } from '../lib/authErrors'
+import { accountEmailExists, syncAccountEmail } from '../services/accountEmails'
+
+let skipAuthListener = false
+
+function withAuthAction(fn) {
+  skipAuthListener = true
+  return Promise.resolve()
+    .then(fn)
+    .finally(() => {
+      skipAuthListener = false
+    })
+}
+
+async function attachRestaurantScope(profile, fbUser) {
+  if (!profile || profile.role !== 'restaurant') return profile
+
+  let next = { ...profile }
+  if (!next.restaurantId) {
+    const owned = await getRestaurantByOwner(fbUser.uid)
+    if (owned?.id) {
+      next.restaurantId = owned.id
+      await setDoc(
+        doc(db, 'users', fbUser.uid),
+        { restaurantId: owned.id, updatedAt: new Date().toISOString() },
+        { merge: true }
+      )
+    }
+  }
+
+  if (next.restaurantId) {
+    const restaurantSnap = await getDoc(doc(db, 'restaurants', next.restaurantId))
+    if (restaurantSnap.exists()) {
+      const restaurant = restaurantSnap.data()
+      next = {
+        ...next,
+        businessName: next.businessName || restaurant.name,
+        logoUrl: restaurant.logoUrl || next.logoUrl || '',
+      }
+    }
+  }
+
+  return next
+}
 
 const AuthContext = createContext(null)
 
 const LOCAL_KEY = 'rh_user'
 const googleProvider = new GoogleAuthProvider()
+googleProvider.setCustomParameters({ prompt: 'select_account' })
 
 function readLocalUser() {
   try {
@@ -42,48 +94,58 @@ function writeLocalUser(user) {
   else localStorage.removeItem(LOCAL_KEY)
 }
 
-function customerProfileFromAuth(fbUser) {
-  return {
-    uid: fbUser.uid,
-    email: fbUser.email || '',
-    name: fbUser.displayName || 'مستخدم',
-    role: isAdminUid(fbUser.uid) ? 'admin' : 'customer',
-    phone: '',
-    region: '',
-    subRegion: '',
-    address: '',
-    photoURL: fbUser.photoURL || '',
-  }
-}
-
-async function ensureUserProfile(fbUser, extra = {}) {
+async function loadExistingProfile(fbUser) {
   const ref = doc(db, 'users', fbUser.uid)
   const snap = await getDoc(ref)
-  const admin = isAdminUid(fbUser.uid)
+  const admin = isAdminAccount({ uid: fbUser.uid, email: fbUser.email })
 
-  if (snap.exists()) {
-    const data = snap.data()
-    if (admin && data.role !== 'admin') {
-      await setDoc(ref, { role: 'admin', updatedAt: new Date().toISOString() }, { merge: true })
-      return { uid: fbUser.uid, email: fbUser.email, ...data, role: 'admin' }
-    }
-    return { uid: fbUser.uid, email: fbUser.email, ...data }
+  if (!snap.exists()) return null
+
+  const data = snap.data()
+  if (admin && data.role !== 'admin') {
+    await setDoc(ref, { role: 'admin', updatedAt: new Date().toISOString() }, { merge: true })
+    await syncAccountEmail(fbUser.uid, fbUser.email)
+    return attachRestaurantScope(
+      { uid: fbUser.uid, email: fbUser.email, ...data, role: 'admin' },
+      fbUser
+    )
   }
 
+  await syncAccountEmail(fbUser.uid, fbUser.email || data.email)
+  return attachRestaurantScope({ uid: fbUser.uid, email: fbUser.email, ...data }, fbUser)
+}
+
+async function createUserProfile(fbUser, extra = {}) {
+  const admin = isAdminAccount({ uid: fbUser.uid, email: fbUser.email })
   const profile = {
-    name: fbUser.displayName || (admin ? 'المدير' : 'مستخدم'),
-    email: fbUser.email || '',
-    phone: '',
-    region: '',
-    subRegion: '',
-    address: '',
+    name: extra.name || fbUser.displayName || (admin ? 'المدير' : 'مستخدم'),
+    email: extra.email || fbUser.email || '',
+    phone: extra.phone || '',
+    region: extra.region || '',
+    subRegion: extra.subRegion || '',
+    address: extra.address || '',
     photoURL: fbUser.photoURL || '',
     role: admin ? 'admin' : 'customer',
     provider: extra.provider || 'password',
     createdAt: new Date().toISOString(),
   }
-  await setDoc(ref, profile)
-  return { uid: fbUser.uid, ...profile }
+  await setDoc(doc(db, 'users', fbUser.uid), profile)
+  await syncAccountEmail(fbUser.uid, profile.email)
+  return attachRestaurantScope({ uid: fbUser.uid, ...profile }, fbUser)
+}
+
+async function resolveSessionProfile(fbUser, { createIfMissing = false } = {}) {
+  const existing = await loadExistingProfile(fbUser)
+  if (existing) return existing
+
+  const admin = isAdminAccount({ uid: fbUser.uid, email: fbUser.email })
+  if (createIfMissing || admin) {
+    return createUserProfile(fbUser, {
+      provider: fbUser.providerData?.[0]?.providerId || 'password',
+    })
+  }
+
+  return null
 }
 
 export function pathForRole(role) {
@@ -92,10 +154,17 @@ export function pathForRole(role) {
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(readLocalUser)
-  const [loading, setLoading] = useState(isFirebaseConfigured)
+  const [loading, setLoading] = useState(() => {
+    if (!isFirebaseConfigured) return false
+    return !readLocalUser()
+  })
   const [cart, setCart] = useState([])
   const [cartBump, setCartBump] = useState(0)
   const [accountsVersion, setAccountsVersion] = useState(0)
+
+  useEffect(() => {
+    if (isFirebaseConfigured) prefetchRestaurants().catch(() => {})
+  }, [])
 
   useEffect(() => {
     if (!isFirebaseConfigured) {
@@ -104,6 +173,8 @@ export function AuthProvider({ children }) {
     }
 
     const unsub = onAuthStateChanged(auth, async (fbUser) => {
+      if (skipAuthListener) return
+
       if (!fbUser) {
         setUser(null)
         writeLocalUser(null)
@@ -111,29 +182,20 @@ export function AuthProvider({ children }) {
         return
       }
 
-      let profile = customerProfileFromAuth(fbUser)
-
       try {
-        profile = await ensureUserProfile(fbUser, {
-          provider: fbUser.providerData?.[0]?.providerId || 'password',
-        })
-        if (profile.role === 'restaurant' && profile.restaurantId) {
-          const restaurantSnap = await getDoc(doc(db, 'restaurants', profile.restaurantId))
-          if (restaurantSnap.exists()) {
-            const restaurant = restaurantSnap.data()
-            profile = {
-              ...profile,
-              businessName: profile.businessName || restaurant.name,
-              logoUrl: restaurant.logoUrl || profile.logoUrl || '',
-            }
-          }
+        const profile = await resolveSessionProfile(fbUser, { createIfMissing: false })
+        if (!profile) {
+          await signOut(auth)
+          setUser(null)
+          writeLocalUser(null)
+          setLoading(false)
+          return
         }
+        setUser(profile)
+        writeLocalUser(profile)
       } catch {
-        // keep fallback profile
+        // أبقِ الجلسة المحلية عند خطأ شبكة مؤقت
       }
-
-      setUser(profile)
-      writeLocalUser(profile)
       setLoading(false)
     })
 
@@ -142,26 +204,35 @@ export function AuthProvider({ children }) {
 
   const login = async ({ email, password }) => {
     if (isFirebaseConfigured) {
-      try {
-        const cred = await signInWithEmailAndPassword(auth, email, password)
-        const profile = await ensureUserProfile(cred.user, { provider: 'password' })
-        setUser(profile)
-        writeLocalUser(profile)
-        return profile
-      } catch (err) {
-        const code = err?.code || ''
-        if (code.includes('invalid-credential') || code.includes('wrong-password') || code.includes('user-not-found')) {
-          throw new Error(
-            'بيانات الدخول غير صحيحة — تأكد أن الحساب أُنشئ من لوحة الأدمن بنجاح، أو أنشئ الحساب من جديد'
-          )
+      return withAuthAction(async () => {
+        try {
+          const cred = await signInWithEmailAndPassword(auth, email, password)
+          const profile = await resolveSessionProfile(cred.user, { createIfMissing: false })
+          if (!profile) {
+            await signOut(auth)
+            throw new Error(NO_ACCOUNT_MESSAGE)
+          }
+          setUser(profile)
+          writeLocalUser(profile)
+          setLoading(false)
+          return profile
+        } catch (err) {
+          const code = err?.code || ''
+          if (
+            code.includes('invalid-credential') ||
+            code.includes('wrong-password') ||
+            code.includes('user-not-found')
+          ) {
+            throw new Error(LOGIN_FAILED_MESSAGE)
+          }
+          throw err instanceof Error ? err : formatAuthError(err, 'فشل تسجيل الدخول')
         }
-        throw err
-      }
+      })
     }
 
     const account = findAccount(email, password)
     if (!account) {
-      throw new Error('بيانات الدخول غير صحيحة')
+      throw new Error(LOGIN_FAILED_MESSAGE)
     }
 
     const profile = publicProfile(account)
@@ -170,35 +241,66 @@ export function AuthProvider({ children }) {
     return profile
   }
 
-  const loginWithGoogle = async () => {
+  const loginWithGoogle = async ({ createIfMissing = false } = {}) => {
     if (!isFirebaseConfigured) {
       throw new Error('فعّل Firebase لتسجيل الدخول عبر Google')
     }
-    const result = await signInWithPopup(auth, googleProvider)
-    const profile = await ensureUserProfile(result.user, { provider: 'google' })
-    setUser(profile)
-    writeLocalUser(profile)
-    return profile
+    return withAuthAction(async () => {
+      try {
+        const result = await signInWithPopup(auth, googleProvider)
+        const profile = await resolveSessionProfile(result.user, { createIfMissing })
+        if (!profile) {
+          await signOut(auth)
+          throw new Error(NO_ACCOUNT_MESSAGE)
+        }
+        setUser(profile)
+        writeLocalUser(profile)
+        setLoading(false)
+        return profile
+      } catch (err) {
+        if (err?.message === NO_ACCOUNT_MESSAGE) throw err
+        const code = err?.code || ''
+        if (
+          code.includes('popup-closed') ||
+          code.includes('popup-blocked') ||
+          code.includes('account-exists') ||
+          code.includes('cancelled-popup')
+        ) {
+          throw err
+        }
+        throw formatAuthError(err, err?.message || 'فشل الدخول عبر Google')
+      }
+    })
   }
 
   const register = async (payload) => {
     const { name, email, password, phone, region, subRegion, address } = payload
 
     if (isFirebaseConfigured) {
-      const cred = await createUserWithEmailAndPassword(auth, email, password)
-      await updateProfile(cred.user, { displayName: name })
-      await setDoc(doc(db, 'users', cred.user.uid), {
-        name,
-        email,
-        phone,
-        region,
-        subRegion,
-        address,
-        role: 'customer',
-        provider: 'password',
-        createdAt: new Date().toISOString(),
+      return withAuthAction(async () => {
+        try {
+          const cred = await createUserWithEmailAndPassword(auth, email, password)
+          await updateProfile(cred.user, { displayName: name })
+          const profile = await createUserProfile(cred.user, {
+            name,
+            email,
+            phone,
+            region,
+            subRegion,
+            address,
+            provider: 'password',
+          })
+          setUser(profile)
+          writeLocalUser(profile)
+          setLoading(false)
+          return profile
+        } catch (err) {
+          if (auth?.currentUser) {
+            await signOut(auth).catch(() => {})
+          }
+          throw formatAuthError(err, 'فشل إنشاء الحساب')
+        }
       })
-      return
     }
 
     if (emailExists(email)) {
@@ -239,26 +341,40 @@ export function AuthProvider({ children }) {
       throw new Error('يمكن إنشاء حساب مطعم أو دليفري فقط من لوحة التحكم')
     }
 
+    const normalizedEmail = String(email).trim().toLowerCase()
+    if (await accountEmailExists(normalizedEmail)) {
+      throw new Error('هذا الإيميل مستخدم مسبقاً في النظام — استخدم إيميلاً مختلفاً')
+    }
+    if (auth) {
+      const methods = await fetchSignInMethodsForEmail(auth, normalizedEmail)
+      if (methods.length) {
+        throw new Error('هذا الإيميل مستخدم مسبقاً في Firebase — استخدم إيميلاً مختلفاً')
+      }
+    }
+
     if (isFirebaseConfigured) {
       try {
         return await createManagedAccountViaFunction({
           name,
-          email,
+          email: normalizedEmail,
           password,
           phone,
           role,
           businessName,
         })
-      } catch {
-        // Cloud Functions may be unavailable (Spark plan) — create via secondary Auth app
-        return createManagedAccountClient({
-          name,
-          email,
-          password,
-          phone,
-          role,
-          businessName,
-        })
+      } catch (err) {
+        try {
+          return await createManagedAccountClient({
+            name,
+            email: normalizedEmail,
+            password,
+            phone,
+            role,
+            businessName,
+          })
+        } catch (clientErr) {
+          throw formatAuthError(clientErr, 'فشل إنشاء الحساب')
+        }
       }
     }
 
@@ -288,7 +404,13 @@ export function AuthProvider({ children }) {
 
   const refreshProfile = async () => {
     if (!isFirebaseConfigured || !auth?.currentUser) return user
-    const profile = await ensureUserProfile(auth.currentUser)
+    const profile = await resolveSessionProfile(auth.currentUser, { createIfMissing: false })
+    if (!profile) {
+      await signOut(auth)
+      setUser(null)
+      writeLocalUser(null)
+      return null
+    }
     setUser(profile)
     writeLocalUser(profile)
     return profile
@@ -315,6 +437,16 @@ export function AuthProvider({ children }) {
 
   const addToCart = (item) => {
     setCart((prev) => {
+      const incomingRid = item?.restaurantId || ''
+      const currentRid = prev[0]?.restaurantId || ''
+      if (prev.length > 0 && incomingRid && currentRid && incomingRid !== currentRid) {
+        const ok = window.confirm(
+          'السلة تحتوي أصنافاً من مطعم آخر. هل تريد إفراغها وإضافة هذا الصنف فقط؟'
+        )
+        if (!ok) return prev
+        return [{ ...item, qty: 1 }]
+      }
+
       const existing = prev.find((x) => x.id === item.id)
       if (existing) {
         return prev.map((x) =>
@@ -335,6 +467,67 @@ export function AuthProvider({ children }) {
   }
 
   const clearCart = () => setCart([])
+
+  const resetPassword = async (email) => {
+    if (!isFirebaseConfigured || !auth) {
+      throw new Error('فعّل Firebase لإرسال رابط إعادة التعيين')
+    }
+    const normalized = String(email).trim().toLowerCase()
+    const known = await accountEmailExists(normalized)
+    if (!known) {
+      const methods = await fetchSignInMethodsForEmail(auth, normalized)
+      if (!methods.length) {
+        throw new Error('لا يوجد حساب مسجّل بهذا الإيميل — تأكد من الإيميل أو أنشئ حساباً جديداً')
+      }
+    }
+    await sendPasswordResetEmail(auth, normalized, {
+      url: `${APP_URL}/login?reset=done`,
+      handleCodeInApp: false,
+    })
+  }
+
+  const changePassword = async ({ currentPassword, newPassword }) => {
+    if (!isFirebaseConfigured || !auth?.currentUser) {
+      throw new Error('يجب تسجيل الدخول لتغيير كلمة المرور')
+    }
+    const fbUser = auth.currentUser
+    if (!fbUser.email) {
+      throw new Error('تغيير كلمة المرور متاح فقط لحسابات الإيميل')
+    }
+    if (!currentPassword) {
+      throw new Error('أدخل كلمة المرور الحالية')
+    }
+    if (!newPassword || newPassword.length < 6) {
+      throw new Error('كلمة المرور الجديدة يجب أن تكون 6 أحرف على الأقل')
+    }
+    if (currentPassword === newPassword) {
+      throw new Error('كلمة المرور الجديدة يجب أن تختلف عن الحالية')
+    }
+
+    try {
+      const credential = EmailAuthProvider.credential(fbUser.email, currentPassword)
+      await reauthenticateWithCredential(fbUser, credential)
+      await updatePassword(fbUser, newPassword)
+    } catch (err) {
+      throw formatAuthError(err, 'فشل تغيير كلمة المرور')
+    }
+
+    if (user?.uid && db) {
+      try {
+        await setDoc(
+          doc(db, 'users', user.uid),
+          {
+            mustChangePassword: false,
+            passwordChangedAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+          },
+          { merge: true }
+        )
+      } catch {
+        // كلمة المرور تغيّرت في Auth — لا نفشل العملية بسبب Firestore
+      }
+    }
+  }
 
   const cartTotal = useMemo(
     () => cart.reduce((sum, item) => sum + item.price * item.qty, 0),
@@ -359,6 +552,8 @@ export function AuthProvider({ children }) {
     register,
     logout,
     refreshProfile,
+    resetPassword,
+    changePassword,
     createManagedAccount,
     getAccounts,
     deleteManagedAccount,

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { FiCreditCard, FiUpload, FiSave, FiImage } from 'react-icons/fi'
 import { useAuth } from '../../../context/AuthContext'
 import { CATEGORIES, RESTAURANTS } from '../../../data/mock'
+import { useOwnedRestaurantId } from '../../../hooks/useOwnedRestaurantId'
 import {
   emptyPaymentInfo,
   getRestaurant,
@@ -24,7 +25,8 @@ const METHOD_META = [
 
 export default function PaymentSettingsPage() {
   const { user, isFirebaseConfigured } = useAuth()
-  const [restaurantId, setRestaurantId] = useState(user?.restaurantId || 'r1')
+  const ownedRestaurantId = useOwnedRestaurantId(user)
+  const [restaurantId, setRestaurantId] = useState(ownedRestaurantId || '')
   const [cuisineType, setCuisineType] = useState('eastern')
   const [form, setForm] = useState(emptyPaymentInfo())
   const [barcodeFiles, setBarcodeFiles] = useState({})
@@ -43,8 +45,12 @@ export default function PaymentSettingsPage() {
       setError('')
       try {
         if (!isFirebaseConfigured) {
-          const id = user?.restaurantId || 'r1'
+          const id = ownedRestaurantId || user?.restaurantId || ''
           setRestaurantId(id)
+          if (!id) {
+            setForm(emptyPaymentInfo())
+            return
+          }
           const local = loadLocalPaymentInfo(id)
           const mock = RESTAURANTS.find((r) => r.id === id)
           const info = local || normalizePaymentInfo(mock?.paymentInfo || emptyPaymentInfo())
@@ -54,9 +60,10 @@ export default function PaymentSettingsPage() {
           return
         }
 
+        const id = ownedRestaurantId || user?.restaurantId
         let restaurant = null
-        if (user?.restaurantId) {
-          restaurant = await getRestaurant(user.restaurantId)
+        if (id) {
+          restaurant = await getRestaurant(id)
         } else if (user?.uid) {
           restaurant = await getRestaurantByOwner(user.uid)
         }
@@ -65,6 +72,7 @@ export default function PaymentSettingsPage() {
 
         if (!restaurant) {
           setError('لم يتم العثور على مطعم مرتبط بحسابك')
+          setRestaurantId('')
           return
         }
 
@@ -83,7 +91,7 @@ export default function PaymentSettingsPage() {
     return () => {
       cancelled = true
     }
-  }, [user, isFirebaseConfigured])
+  }, [user, isFirebaseConfigured, ownedRestaurantId])
 
   const updateEnable = (key, value) => {
     setForm((prev) => ({ ...prev, [key]: value }))

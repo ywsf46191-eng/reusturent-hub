@@ -1,4 +1,9 @@
-import { ORDER_STATUS_LABELS, PAYMENT_METHOD_LABELS } from '../services/orders'
+import {
+  ORDER_STATUS_LABELS,
+  PAYMENT_METHOD_LABELS,
+  normalizeCustomerOrder,
+  normalizeOrderItems,
+} from '../services/orders'
 import { formatOrderDate } from './dateRange'
 
 function escapeHtml(value) {
@@ -10,9 +15,9 @@ function escapeHtml(value) {
 }
 
 function itemsRows(order) {
-  const items = order.items || []
+  const items = normalizeOrderItems(order.items)
   if (!items.length) {
-    return `<tr><td colspan="3">${escapeHtml(typeof order.items === 'string' ? order.items : '—')}</td></tr>`
+    return `<tr><td colspan="3">—</td></tr>`
   }
   return items
     .map((item) => {
@@ -221,7 +226,7 @@ function openPrintDocument(html) {
 }
 
 export function printInvoice(order, options = {}) {
-  const html = buildInvoiceHtml(order, options)
+  const html = buildInvoiceHtml(normalizeCustomerOrder(order), options)
   openPrintDocument(html)
 }
 

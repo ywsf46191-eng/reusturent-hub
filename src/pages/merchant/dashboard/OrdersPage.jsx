@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { FiBell, FiPackage, FiCreditCard, FiX, FiExternalLink, FiDollarSign } from "react-icons/fi";
 import { FaTrophy } from "react-icons/fa";
 import { useAuth } from "../../../context/AuthContext";
+import { useOwnedRestaurantId } from "../../../hooks/useOwnedRestaurantId";
 import {
   confirmOrderReceived,
   formatOrderForMerchant,
@@ -200,7 +201,7 @@ export default function OrdersPage() {
   const [activeTab, setActiveTab] = useState("جديدة");
   const [orders, setOrders] = useState([]);
   const [busyId, setBusyId] = useState("");
-  const restaurantId = user?.restaurantId || "r1";
+  const restaurantId = useOwnedRestaurantId(user);
 
   useEffect(() => {
     if (!isFirebaseConfigured || !restaurantId) return undefined;

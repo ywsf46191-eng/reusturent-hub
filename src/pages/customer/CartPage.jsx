@@ -30,6 +30,8 @@ const T = {
   fillRequired: 'يرجى تعبئة الاسم ورقم الجوال وعنوان السكن',
   needPaymentProof:
     'ارفع شعار / صورة وصل التحويل، أو اكتب ملاحظة الدفع إن لم تستطع الرفع',
+  needRestaurant: 'السلة بدون مطعم محدد — أعد إضافة الأصناف من صفحة المطعم',
+  mixedCart: 'أصناف السلة من مطاعم مختلفة — أفرغ السلة وأعد الطلب من مطعم واحد',
   savedLocal:
     'تم حفظ بيانات الطلب — فعّل Firebase لإرسال الطلب فعلياً',
   success: 'تم إرسال الطلب بنجاح',
@@ -58,8 +60,12 @@ export function CartPage({ inModal = false, onClose }) {
     paymentNote: '',
   })
 
-  const restaurantId = cart[0]?.restaurantId || 'r1'
+  const restaurantId = cart[0]?.restaurantId || ''
   const restaurantName = cart[0]?.restaurantName || T.restaurantDefault
+  const cartRestaurantIds = useMemo(
+    () => [...new Set(cart.map((i) => i.restaurantId).filter(Boolean))],
+    [cart]
+  )
 
   const profileAddress = useMemo(() => {
     if (user?.address) return user.address
@@ -104,6 +110,12 @@ export function CartPage({ inModal = false, onClose }) {
   }, [paymentMethods, checkout.paymentMethod])
 
   useEffect(() => {
+    if (!restaurantId) {
+      setDeliveryFee(10)
+      setPaymentInfo(emptyPayment)
+      return
+    }
+
     const mockRestaurant = RESTAURANTS.find((r) => r.id === restaurantId)
     if (mockRestaurant?.fee != null) {
       setDeliveryFee(mockRestaurant.fee)
@@ -129,8 +141,13 @@ export function CartPage({ inModal = false, onClose }) {
 
     getRestaurant(restaurantId)
       .then((data) => {
-        if (data?.fee != null) setDeliveryFee(data.fee)
-        setPaymentInfo(normalizePaymentInfo(data?.paymentInfo || data || {}))
+        if (!data) {
+          setMessage('هذا المطعم لم يعد متاحاً — أفرغ السلة واختر مطعماً آخر')
+          setPaymentInfo(emptyPayment)
+          return
+        }
+        if (data.fee != null) setDeliveryFee(data.fee)
+        setPaymentInfo(normalizePaymentInfo(data.paymentInfo || data))
       })
       .catch(() => {
         applyLocal()
@@ -165,6 +182,16 @@ export function CartPage({ inModal = false, onClose }) {
       return
     }
 
+    if (!restaurantId) {
+      setMessage(T.needRestaurant)
+      return
+    }
+
+    if (cartRestaurantIds.length > 1) {
+      setMessage(T.mixedCart)
+      return
+    }
+
     const paymentNote = checkout.paymentNote.trim()
     if (!receiptFile && !paymentNote) {
       setMessage(T.needPaymentProof)
@@ -180,6 +207,13 @@ export function CartPage({ inModal = false, onClose }) {
     setMessage('')
 
     try {
+      const liveRestaurant = await getRestaurant(restaurantId)
+      if (!liveRestaurant) {
+        setMessage('هذا المطعم لم يعد متاحاً — أفرغ السلة واختر مطعماً آخر')
+        setSubmitting(false)
+        return
+      }
+
       let receiptUrl = ''
       if (receiptFile) {
         receiptUrl = await uploadOrderReceipt(user.uid, receiptFile)
@@ -195,6 +229,7 @@ export function CartPage({ inModal = false, onClose }) {
           name: item.name,
           price: item.price,
           qty: item.qty,
+          restaurantId: item.restaurantId || restaurantId,
         })),
         subtotal: cartTotal,
         deliveryFee,

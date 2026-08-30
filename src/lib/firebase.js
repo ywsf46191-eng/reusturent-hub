@@ -32,7 +32,8 @@ if (isFirebaseConfigured) {
   app = initializeApp(firebaseConfig)
   auth = getAuth(app)
   db = getFirestore(app)
-  storage = getStorage(app)
+  const bucket = firebaseConfig.storageBucket?.replace(/^gs:\/\//, '')
+  storage = bucket ? getStorage(app, `gs://${bucket}`) : getStorage(app)
 
   isSupported().then((supported) => {
     if (supported) analytics = getAnalytics(app)

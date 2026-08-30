@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { MENU_CATEGORIES, MENU_ITEMS, ORDERS } from '../../data/mock'
+import { MENU_ITEMS, ORDERS } from '../../data/mock'
 import { EmptyState, StatusBadge } from '../../components/ui'
+import { MenuCategoriesPanel } from '../../components/MenuCategoriesPanel'
 import { useAuth } from '../../context/AuthContext'
 import AddItemModal from '../merchant/dashboard/AddItemModal'
 import {
@@ -10,6 +11,7 @@ import {
   toggleMenuItemAvailability,
   updateMenuItem,
 } from '../../services/menu'
+import { subscribeMenuCategories } from '../../services/menuCategories'
 import {
   confirmOrderReceived,
   ORDER_STATUS,
@@ -30,6 +32,7 @@ import {
 import { filterOrdersByRange, formatOrderDate, getDateRange } from '../../utils/dateRange'
 import { availabilityLabel } from '../../utils/availability'
 import { printInvoice, printOrdersReport } from '../../utils/invoice'
+import { useOwnedRestaurantId } from '../../hooks/useOwnedRestaurantId'
 
 const LOCAL_MENU_KEY = 'rh_restaurant_menu'
 const PERIOD_TABS = [
@@ -89,8 +92,8 @@ function normalizeMockOrder(order) {
 
 export function RestaurantOrdersPage() {
   const { user, isFirebaseConfigured } = useAuth()
-  const restaurantId = user?.restaurantId || 'r1'
-  const [orders, setOrders] = useState(() => ORDERS.map(normalizeMockOrder))
+  const restaurantId = useOwnedRestaurantId(user)
+  const [orders, setOrders] = useState([])
   const [restaurant, setRestaurant] = useState(null)
   const [period, setPeriod] = useState('today')
   const [customFrom, setCustomFrom] = useState('')
@@ -100,18 +103,23 @@ export function RestaurantOrdersPage() {
   const [message, setMessage] = useState('')
 
   useEffect(() => {
-    if (!isFirebaseConfigured) return undefined
+    if (!isFirebaseConfigured) {
+      setOrders(ORDERS.map(normalizeMockOrder).filter((o) => !restaurantId || o.restaurantId === restaurantId))
+      return undefined
+    }
+    if (!restaurantId) {
+      setOrders([])
+      return undefined
+    }
     return subscribeRestaurantOrders(restaurantId, setOrders)
   }, [isFirebaseConfigured, restaurantId])
 
   useEffect(() => {
     let cancelled = false
     async function loadRestaurant() {
-      if (!isFirebaseConfigured) return
+      if (!isFirebaseConfigured || !restaurantId) return
       try {
-        const data = user?.restaurantId
-          ? await getRestaurant(user.restaurantId)
-          : await getRestaurantByOwner(user?.uid)
+        const data = await getRestaurant(restaurantId)
         if (!cancelled && data) setRestaurant(data)
       } catch {
         // ignore
@@ -121,7 +129,7 @@ export function RestaurantOrdersPage() {
     return () => {
       cancelled = true
     }
-  }, [user, isFirebaseConfigured])
+  }, [restaurantId, isFirebaseConfigured])
 
   const range = useMemo(
     () => getDateRange(period, customFrom, customTo),
@@ -209,6 +217,11 @@ export function RestaurantOrdersPage() {
     <div>
       <h2 className="page-title">الطلبات</h2>
       <p className="page-sub">إدارة طلبات المطعم مع التفاصيل والفاتورة والتقارير</p>
+      {isFirebaseConfigured && !restaurantId && (
+        <div className="card" style={{ padding: 12, marginTop: 12, color: 'var(--danger)' }}>
+          لا يوجد مطعم مرتبط بحسابك — تواصل مع المدير لربط الحساب بمطعمك حتى تظهر طلباتك فقط.
+        </div>
+      )}
 
       <div className="tabs" style={{ marginTop: 12, flexWrap: 'wrap' }}>
         {PERIOD_TABS.map((tab) => (
@@ -398,8 +411,9 @@ export function RestaurantOrdersPage() {
 
 export function RestaurantMenuManagePage() {
   const { user, isFirebaseConfigured } = useAuth()
-  const restaurantId = user?.restaurantId || 'r1'
+  const restaurantId = useOwnedRestaurantId(user)
   const [items, setItems] = useState(() => readLocalMenu(restaurantId))
+  const [categories, setCategories] = useState([])
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState(null)
   const [saving, setSaving] = useState(false)
@@ -408,14 +422,29 @@ export function RestaurantMenuManagePage() {
   useEffect(() => {
     if (!isFirebaseConfigured) {
       setItems(readLocalMenu(restaurantId))
+      setCategories([])
       return undefined
     }
-    return subscribeMenuItems(restaurantId, (rows) => {
-      setItems(rows.length ? rows : readLocalMenu(restaurantId))
+    if (!restaurantId) {
+      setItems([])
+      setCategories([])
+      return undefined
+    }
+    const unsubItems = subscribeMenuItems(restaurantId, (rows) => {
+      setItems(rows.length ? rows : [])
     })
+    const unsubCategories = subscribeMenuCategories(restaurantId, setCategories)
+    return () => {
+      unsubItems()
+      unsubCategories()
+    }
   }, [isFirebaseConfigured, restaurantId])
 
   const openAdd = () => {
+    if (!categories.length) {
+      setMessage('أضف قسماً واحداً على الأقل قبل إضافة صنف')
+      return
+    }
     setEditing(null)
     setModalOpen(true)
   }
@@ -428,55 +457,70 @@ export function RestaurantMenuManagePage() {
   const onSave = async (payload) => {
     setSaving(true)
     setMessage('')
-    try {
+    const savePayload = async (data) => {
       if (isFirebaseConfigured) {
-        if (payload.id) {
-          await updateMenuItem(payload.id, {
-            name: payload.name,
-            description: payload.description,
-            price: payload.price,
-            categoryId: payload.categoryId,
-            availableFrom: payload.availableFrom || '',
-            availableTo: payload.availableTo || '',
-            imageFile: payload.imageFile,
+        if (data.id) {
+          await updateMenuItem(data.id, {
+            name: data.name,
+            description: data.description,
+            price: data.price,
+            categoryId: data.categoryId,
+            availableFrom: data.availableFrom || '',
+            availableTo: data.availableTo || '',
+            imageFile: data.imageFile,
             restaurantId,
           })
-        } else {
-          await createMenuItem(restaurantId, payload)
+          return { imageWarning: '' }
         }
-      } else {
-        setItems((prev) => {
-          let next
-          if (payload.id) {
-            next = prev.map((item) =>
-              item.id === payload.id
-                ? {
-                    ...item,
-                    ...payload,
-                    image: payload.imageFile
-                      ? URL.createObjectURL(payload.imageFile)
-                      : item.image,
-                  }
-                : item
-            )
-          } else {
-            next = [
-              {
-                id: `local-${Date.now()}`,
-                restaurantId,
-                ...payload,
-                image: payload.imageFile ? URL.createObjectURL(payload.imageFile) : '',
-              },
-              ...prev,
-            ]
-          }
-          writeLocalMenu(restaurantId, next)
-          return next
-        })
+        return createMenuItem(restaurantId, data)
+      }
+      setItems((prev) => {
+        let next
+        if (data.id) {
+          next = prev.map((item) =>
+            item.id === data.id
+              ? {
+                  ...item,
+                  ...data,
+                  image: data.imageFile
+                    ? URL.createObjectURL(data.imageFile)
+                    : item.image,
+                }
+              : item
+          )
+        } else {
+          next = [
+            {
+              id: `local-${Date.now()}`,
+              restaurantId,
+              ...data,
+              image: data.imageFile ? URL.createObjectURL(data.imageFile) : '',
+            },
+            ...prev,
+          ]
+        }
+        writeLocalMenu(restaurantId, next)
+        return next
+      })
+      return { imageWarning: '' }
+    }
+
+    try {
+      let result
+      try {
+        result = await savePayload(payload)
+      } catch (err) {
+        if (payload.imageFile && window.confirm(
+          `${err.message || 'تعذر رفع الصورة'}\n\nهل تريد حفظ الصنف بدون صورة؟`
+        )) {
+          result = await savePayload({ ...payload, imageFile: null, skipImageOnUploadError: true })
+        } else {
+          throw err
+        }
       }
       setModalOpen(false)
       setEditing(null)
-      setMessage('تم حفظ الصنف بنجاح')
+      setMessage(result?.imageWarning || 'تم حفظ الصنف بنجاح')
     } catch (err) {
       setMessage(err.message || 'فشل حفظ الصنف')
     } finally {
@@ -512,20 +556,27 @@ export function RestaurantMenuManagePage() {
     })
   }
 
-  const categoryName = (id) => MENU_CATEGORIES.find((c) => c.id === id)?.name || id
+  const categoryName = (id) => categories.find((c) => c.id === id)?.name || '—'
 
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <div>
           <h2 className="page-title">القائمة</h2>
-          <p className="page-sub">إضافة وتعديل الأصناف مع القسم ووقت التوفر</p>
+          <p className="page-sub">أضف أقسامك ثم ضع الأصناف داخل كل قسم</p>
         </div>
-        <button type="button" className="btn btn-primary" onClick={openAdd}>
+        <button type="button" className="btn btn-primary" onClick={openAdd} disabled={!categories.length}>
           + إضافة صنف
         </button>
       </div>
       {message && <p className="page-sub">{message}</p>}
+
+      <MenuCategoriesPanel
+        restaurantId={restaurantId}
+        categories={categories}
+        items={items}
+        onMessage={setMessage}
+      />
 
       <div className="list" style={{ marginTop: 16 }}>
         {items.length === 0 && <EmptyState text="لا توجد أصناف بعد" />}
@@ -564,6 +615,7 @@ export function RestaurantMenuManagePage() {
         onSave={onSave}
         loading={saving}
         initialItem={editing}
+        categories={categories}
       />
     </div>
   )
@@ -571,6 +623,7 @@ export function RestaurantMenuManagePage() {
 
 export function RestaurantSubscriptionPage() {
   const { user, isFirebaseConfigured } = useAuth()
+  const restaurantId = useOwnedRestaurantId(user)
   const [subscription, setSubscription] = useState(null)
   const [notifications, setNotifications] = useState([])
   const [restaurant, setRestaurant] = useState(null)
@@ -599,16 +652,16 @@ export function RestaurantSubscriptionPage() {
       }
 
       try {
-        const restaurantData = user?.restaurantId
-          ? await getRestaurant(user.restaurantId)
+        const restaurantData = restaurantId
+          ? await getRestaurant(restaurantId)
           : await getRestaurantByOwner(user?.uid)
         if (!cancelled && restaurantData) {
           setRestaurant(restaurantData)
           setLogoPreview(restaurantData.logoUrl || '')
         }
 
-        if (user?.restaurantId) {
-          const sub = await getSubscriptionForRestaurant(user.restaurantId)
+        if (restaurantId || restaurantData?.id) {
+          const sub = await getSubscriptionForRestaurant(restaurantId || restaurantData.id)
           if (!cancelled) {
             setSubscription(
               sub
@@ -635,7 +688,7 @@ export function RestaurantSubscriptionPage() {
       cancelled = true
       unsub()
     }
-  }, [user, isFirebaseConfigured])
+  }, [user, isFirebaseConfigured, restaurantId])
 
   const onLogoChange = (e) => {
     const file = e.target.files?.[0]
@@ -685,7 +738,6 @@ export function RestaurantSubscriptionPage() {
         <StatusBadge status={subscription?.status || 'active'} />
         <h3>الخطة الشهرية</h3>
         <p className="muted">التجديد: {endsLabel}</p>
-        <strong style={{ color: 'var(--orange)', fontSize: 24 }}>199 شيكل / شهر</strong>
         <p className="muted" style={{ marginTop: 8 }}>
           الاشتراكات المتاحة للمنصة شهرية فقط.
         </p>

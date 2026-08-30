@@ -7,15 +7,27 @@ service cloud.firestore {
     }
 
     function isBootstrapAdmin() {
-      return signedIn() && request.auth.uid == 'ndUMQC6q5DMiNtL0QPz2TA5iRmu2';
+      return signedIn() && (
+        request.auth.uid == 'jJj6guIVEGWOu5P1yl3gedZv67v1'
+        || request.auth.token.email == 'superadmin@gmail.com'
+        || request.auth.token.email == 'ywsf46191@gmail.com'
+      );
+    }
+
+    function userPath() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
+    function userExists() {
+      return signedIn() && exists(userPath());
     }
 
     function userDoc() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return get(userPath()).data;
     }
 
     function role() {
-      return signedIn() ? userDoc().role : '';
+      return userExists() ? userDoc().role : '';
     }
 
     function isAdmin() {
@@ -38,13 +50,17 @@ service cloud.firestore {
       return isRestaurant() && userDoc().restaurantId == restaurantId;
     }
 
+    function isSelfCustomerCreate(userId) {
+      return signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.role == 'customer';
+    }
+
     match /users/{userId} {
       allow read: if signedIn() && (request.auth.uid == userId || isAdmin());
-      allow create: if signedIn() && request.auth.uid == userId
-        && (
-          request.resource.data.role == 'customer'
-          || (isBootstrapAdmin() && request.resource.data.role == 'admin')
-        );
+      allow create: if isSelfCustomerCreate(userId)
+        || (isBootstrapAdmin() && request.auth.uid == userId && request.resource.data.role == 'admin')
+        || isAdmin();
       allow update: if isAdmin()
         || (
           signedIn()
@@ -72,15 +88,36 @@ service cloud.firestore {
       allow update, delete: if isAdmin() || (isRestaurant() && resource.data.restaurantId == userDoc().restaurantId);
     }
 
+    match /menuCategories/{categoryId} {
+      allow read: if true;
+      allow create: if isAdmin()
+        || (isRestaurant() && request.resource.data.restaurantId == userDoc().restaurantId);
+      allow update, delete: if isAdmin()
+        || (isRestaurant() && resource.data.restaurantId == userDoc().restaurantId);
+    }
+
     match /orders/{orderId} {
       allow read: if isAdmin()
         || (isCustomer() && resource.data.customerId == request.auth.uid)
-        || (isRestaurant() && resource.data.restaurantId == userDoc().restaurantId)
+        || (isRestaurant()
+            && userDoc().restaurantId is string
+            && userDoc().restaurantId.size() > 0
+            && resource.data.restaurantId == userDoc().restaurantId)
         || (isDelivery() && resource.data.driverId == request.auth.uid);
-      allow create: if isCustomer();
-      allow update: if isAdmin()
-        || (isRestaurant() && resource.data.restaurantId == userDoc().restaurantId)
-        || (isDelivery() && resource.data.driverId == request.auth.uid);
+      allow create: if isCustomer()
+        && request.resource.data.customerId == request.auth.uid
+        && request.resource.data.restaurantId is string
+        && request.resource.data.restaurantId.size() > 0;
+      allow update: if (
+          isAdmin()
+          || (isRestaurant()
+              && userDoc().restaurantId is string
+              && userDoc().restaurantId.size() > 0
+              && resource.data.restaurantId == userDoc().restaurantId)
+          || (isDelivery() && resource.data.driverId == request.auth.uid)
+        )
+        && request.resource.data.restaurantId == resource.data.restaurantId
+        && request.resource.data.customerId == resource.data.customerId;
       allow delete: if isAdmin();
     }
 
@@ -117,6 +154,14 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
 
+    /** فهرس الإيميلات للتحقق قبل إعادة تعيين كلمة المرور — بدون بيانات حساسة */
+    match /accountEmails/{emailId} {
+      allow read: if true;
+      allow create, update: if (signedIn() && request.resource.data.uid == request.auth.uid)
+        || isAdmin();
+      allow delete: if isAdmin();
+    }
+
     match /malls/{mallId} {
       allow read: if true;
       allow write: if isAdmin();
@@ -127,9 +172,19 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    match /stores/{storeId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /storeItems/{itemId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
     match /supportTickets/{ticketId} {
       allow read: if isAdmin() || (signedIn() && resource.data.userId == request.auth.uid);
-      allow create: if signedIn();
+      allow create: if signedIn() && request.resource.data.userId == request.auth.uid;
       allow update: if isAdmin();
     }
 

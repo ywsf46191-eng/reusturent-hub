@@ -9,6 +9,7 @@ import {
 import  LoginPage  from './pages/auth/LoginPage'
 import  RegisterPage from './pages/auth/RegisterPage'
 import ForceChangePasswordPage from './pages/auth/ForceChangePasswordPage'
+import ForgotPasswordPage from './pages/auth/ForgotPasswordPage'
 import MerchantLayout from './layouts/MerchantLayout'
 import OrdersPage from './pages/merchant/dashboard/OrdersPage'
  import MenuPage from './pages/merchant/dashboard/MenuPage'
@@ -85,6 +86,7 @@ export default function App() {
       <Route path="/" element={<Landing />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/change-password" element={<ForceChangePasswordPage />} />
 
       <Route element={<Protected role="customer" />}>

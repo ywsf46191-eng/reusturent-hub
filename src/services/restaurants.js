@@ -11,6 +11,7 @@ import {
   setDoc,
   deleteDoc,
   serverTimestamp,
+  onSnapshot,
 } from './firestore.js'
 
 const SUPPORT_STORAGE_KEY = 'rh_support_settings'
@@ -121,15 +122,142 @@ export function enabledPaymentMethods(paymentInfo) {
   return list.length ? list : [{ id: 'transfer', label: 'تحويل بنكي' }]
 }
 
+const RESTAURANTS_CACHE_KEY = 'rh_restaurants_cache'
+let restaurantsMemoryCache = null
+let restaurantsInflight = null
+
+export function getRestaurantsCache() {
+  if (restaurantsMemoryCache?.length) return restaurantsMemoryCache
+  try {
+    const raw = sessionStorage.getItem(RESTAURANTS_CACHE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    restaurantsMemoryCache = Array.isArray(parsed) ? parsed : null
+    return restaurantsMemoryCache
+  } catch {
+    return null
+  }
+}
+
+export function setRestaurantsCache(rows) {
+  restaurantsMemoryCache = rows
+  try {
+    sessionStorage.setItem(RESTAURANTS_CACHE_KEY, JSON.stringify(rows))
+  } catch {
+    /* ignore quota errors */
+  }
+}
+
+export function prefetchRestaurants() {
+  if (!isFirebaseConfigured) return Promise.resolve([])
+  if (restaurantsInflight) return restaurantsInflight
+
+  restaurantsInflight = listRestaurants()
+    .then((rows) => {
+      setRestaurantsCache(rows)
+      return rows
+    })
+    .catch(() => getRestaurantsCache() || [])
+    .finally(() => {
+      restaurantsInflight = null
+    })
+
+  return restaurantsInflight
+}
+
+export function subscribeRestaurants(callback) {
+  if (!isFirebaseConfigured) {
+    callback([])
+    return () => {}
+  }
+
+  let db
+  try {
+    db = requireDb()
+  } catch {
+    callback([])
+    return () => {}
+  }
+
+  const cached = getRestaurantsCache()
+  if (cached?.length) callback(cached)
+
+  return onSnapshot(
+    collection(db, 'restaurants'),
+    (snap) => {
+      const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
+      setRestaurantsCache(rows)
+      callback(rows)
+    },
+    () => {
+      callback(getRestaurantsCache() || [])
+    }
+  )
+}
+
+export function subscribeRestaurant(restaurantId, callback) {
+  if (!restaurantId || !isFirebaseConfigured) {
+    callback(null)
+    return () => {}
+  }
+
+  let db
+  try {
+    db = requireDb()
+  } catch {
+    callback(null)
+    return () => {}
+  }
+
+  return onSnapshot(
+    doc(db, 'restaurants', restaurantId),
+    (snap) => {
+      if (!snap.exists()) {
+        callback(null)
+        return
+      }
+      const data = snap.data()
+      callback({
+        id: snap.id,
+        ...data,
+        paymentInfo: normalizePaymentInfo(data),
+      })
+    },
+    () => callback(null)
+  )
+}
+
 export async function listRestaurants() {
   const db = requireDb()
   const snap = await getDocs(collection(db, 'restaurants'))
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }))
 }
 
+export function clearRestaurantsCache() {
+  restaurantsMemoryCache = null
+  try {
+    sessionStorage.removeItem(RESTAURANTS_CACHE_KEY)
+  } catch {
+    /* ignore */
+  }
+}
+
 export async function deleteRestaurant(restaurantId) {
   const db = requireDb()
+  const { deleteSubscriptionsForPlace } = await import('./subscriptions.js')
+  await deleteSubscriptionsForPlace({ restaurantId })
+
+  const [menuSnap, catSnap] = await Promise.all([
+    getDocs(query(collection(db, 'menuItems'), where('restaurantId', '==', restaurantId))),
+    getDocs(query(collection(db, 'menuCategories'), where('restaurantId', '==', restaurantId))),
+  ])
+  await Promise.all([
+    ...menuSnap.docs.map((d) => deleteDoc(d.ref)),
+    ...catSnap.docs.map((d) => deleteDoc(d.ref)),
+  ])
+
   await deleteDoc(doc(db, 'restaurants', restaurantId))
+  clearRestaurantsCache()
 }
 
 export async function getRestaurant(id) {
