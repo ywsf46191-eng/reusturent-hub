@@ -8,24 +8,25 @@ import {
   listUsers,
   listWallets,
   listSupportTickets,
-  deleteManagedAccountViaFunction,
-  purgeUserDataClient,
+  deleteManagedAccountFully,
   renewSubscription,
   seedInitialData,
   sendSubscriptionReminder,
   SUBSCRIPTION_TYPE_LABELS,
   updateUserDoc,
 } from '../../services/admin'
-import { getRestaurantOrderStats } from '../../services/orders'
+import { getPlaceOrderStats } from '../../services/orders'
 import {
   deleteRestaurant,
   getSupportSettings,
+  hideUnownedNameDuplicates,
   listRestaurants,
+  placeNameKey,
   saveSupportSettings,
   updateRestaurant,
 } from '../../services/restaurants'
 import { APP_NAME, FIREBASE_EMAIL_TEMPLATE } from '../../lib/branding'
-import { removeAccountEmail, syncAccountEmail } from '../../services/accountEmails'
+import { syncAccountEmail } from '../../services/accountEmails'
 import { AdminPlacesSection } from './AdminPlacesSection'
 
 const CUISINE_OPTIONS = CATEGORIES.filter((c) => c.id !== 'all')
@@ -40,15 +41,39 @@ const PERIODS = [
   { days: 90, label: 'آخر 3 أشهر' },
 ]
 
+const PLACE_KINDS = [
+  { id: 'restaurant', tab: 'المطاعم', noun: 'مطعم', plural: 'مطاعم', owner: 'صاحب المطعم' },
+  { id: 'mall', tab: 'المولات', noun: 'مول', plural: 'مولات', owner: 'صاحب المول' },
+  { id: 'store', tab: 'المتاجر', noun: 'متجر', plural: 'متاجر', owner: 'صاحب المتجر' },
+]
+
 export function AdminDashboardPage() {
   const { isFirebaseConfigured } = useAuth()
   const [seedMsg, setSeedMsg] = useState('')
   const [periodDays, setPeriodDays] = useState(7)
-  const [stats, setStats] = useState([])
+  const [placeKind, setPlaceKind] = useState('restaurant')
+  const [statsByKind, setStatsByKind] = useState({
+    restaurants: [],
+    malls: [],
+    stores: [],
+  })
   const [loadingStats, setLoadingStats] = useState(false)
   const [statsError, setStatsError] = useState('')
 
   const [seeding, setSeeding] = useState(false)
+
+  const kindMeta = PLACE_KINDS.find((k) => k.id === placeKind) || PLACE_KINDS[0]
+  const stats =
+    placeKind === 'mall'
+      ? statsByKind.malls
+      : placeKind === 'store'
+        ? statsByKind.stores
+        : statsByKind.restaurants
+
+  const loadStats = async () => {
+    const rows = await getPlaceOrderStats({ days: periodDays })
+    setStatsByKind(rows)
+  }
 
   const runSeed = async () => {
     setSeedMsg('')
@@ -56,8 +81,7 @@ export function AdminDashboardPage() {
     try {
       const result = await seedInitialData()
       setSeedMsg(`تمت تهيئة البيانات: ${result.restaurants} مطاعم و ${result.menuItems} أصناف`)
-      const rows = await getRestaurantOrderStats({ days: periodDays })
-      setStats(rows)
+      await loadStats()
     } catch (err) {
       setSeedMsg(err.message || 'فشلت تهيئة البيانات')
     } finally {
@@ -73,15 +97,17 @@ export function AdminDashboardPage() {
       setStatsError('')
       try {
         if (!isFirebaseConfigured) {
-          if (!cancelled) setStats([])
+          if (!cancelled) {
+            setStatsByKind({ restaurants: [], malls: [], stores: [] })
+          }
           return
         }
-        const rows = await getRestaurantOrderStats({ days: periodDays })
-        if (!cancelled) setStats(rows)
+        const rows = await getPlaceOrderStats({ days: periodDays })
+        if (!cancelled) setStatsByKind(rows)
       } catch (err) {
         if (!cancelled) {
-          setStatsError(err.message || 'تعذر تحميل إحصائيات المطاعم')
-          setStats([])
+          setStatsError(err.message || 'تعذر تحميل الإحصائيات')
+          setStatsByKind({ restaurants: [], malls: [], stores: [] })
         }
       } finally {
         if (!cancelled) setLoadingStats(false)
@@ -118,7 +144,7 @@ export function AdminDashboardPage() {
       >
         <div>
           <h2 className="page-title">لوحة التحكم العامة</h2>
-          <p className="page-sub">ملخص المنصة وإحصائيات طلبات كل مطعم حسب المدة</p>
+          <p className="page-sub">ملخص المنصة وإحصائيات طلبات المطاعم والمولات والمتاجر حسب المدة</p>
         </div>
         {isFirebaseConfigured && (
           <button
@@ -144,7 +170,7 @@ export function AdminDashboardPage() {
 
       <div className="stats">
         <div className="card stat">
-          <span className="muted">المطاعم في الإحصاء</span>
+          <span className="muted">{kindMeta.tab} في الإحصاء</span>
           <strong>{stats.length}</strong>
           <div className="muted">خلال الفترة المحددة</div>
         </div>
@@ -159,7 +185,7 @@ export function AdminDashboardPage() {
           <div className="muted">شيكل</div>
         </div>
         <div className="card stat">
-          <span className="muted">متوسط الطلبات / مطعم</span>
+          <span className="muted">متوسط الطلبات / {kindMeta.noun}</span>
           <strong>
             {stats.length ? Math.round(totals.orders / stats.length) : 0}
           </strong>
@@ -178,9 +204,9 @@ export function AdminDashboardPage() {
           }}
         >
           <div>
-            <strong>طلبات كل مطعم حسب المدة</strong>
+            <strong>طلبات كل {kindMeta.noun} حسب المدة</strong>
             <p className="muted" style={{ margin: '6px 0 0' }}>
-              المدير يرى العدد فقط — تفاصيل الطلبات تظهر لصاحب المطعم
+              المدير يرى العدد فقط — تفاصيل الطلبات تظهر ل{kindMeta.owner}
             </p>
           </div>
           <div className="tabs" style={{ margin: 0 }}>
@@ -197,6 +223,19 @@ export function AdminDashboardPage() {
           </div>
         </div>
 
+        <div className="tabs" style={{ marginTop: 14 }}>
+          {PLACE_KINDS.map((k) => (
+            <button
+              key={k.id}
+              type="button"
+              className={`tab${placeKind === k.id ? ' active' : ''}`}
+              onClick={() => setPlaceKind(k.id)}
+            >
+              {k.tab} ({k.id === 'mall' ? statsByKind.malls.length : k.id === 'store' ? statsByKind.stores.length : statsByKind.restaurants.length})
+            </button>
+          ))}
+        </div>
+
         {loadingStats && (
           <p className="muted" style={{ marginTop: 14 }}>
             جارٍ تحميل الإحصائيات...
@@ -208,7 +247,7 @@ export function AdminDashboardPage() {
 
         <div className="list" style={{ marginTop: 14 }}>
           {stats.length === 0 && !loadingStats && (
-            <div className="empty card">لا توجد مطاعم أو طلبات في هذه المدة</div>
+            <div className="empty card">لا توجد {kindMeta.plural} أو طلبات في هذه المدة</div>
           )}
           {stats.map((row) => (
             <div
@@ -279,6 +318,7 @@ export function AdminAccountsPage() {
     setError('')
     try {
       if (isFirebaseConfigured) {
+        await hideUnownedNameDuplicates().catch(() => 0)
         const [userRows, restaurantRows] = await Promise.all([listUsers(), listRestaurants()])
         await Promise.all(
           userRows.filter((u) => u.email).map((u) => syncAccountEmail(u.uid, u.email).catch(() => {}))
@@ -434,8 +474,8 @@ export function AdminAccountsPage() {
 
   const formatCreateError = (err) => {
     const msg = String(err?.message || '')
-    if (msg.includes('email-already-in-use') || msg.includes('مستخدم مسبقاً')) {
-      return 'هذا الإيميل مستخدم مسبقاً — غيّر الإيميل أو احذف الحساب القديم من Firebase Authentication'
+    if (msg.includes('email-already-in-use') || msg.includes('already-exists') || msg.includes('مستخدم مسبقاً')) {
+      return 'هذا الإيميل مرتبط بحساب موجود حالياً — احذفه من لوحة الإدارة أولاً ثم أنشئه من جديد'
     }
     return msg || 'فشل إنشاء الحساب'
   }
@@ -469,23 +509,17 @@ export function AdminAccountsPage() {
     setError('')
     const account = users.find((u) => u.uid === uid)
     const restaurantId = account?.restaurantId || findPlaceForAccount(account || {})?.id
+    const mallId = account?.mallId || ''
+    const storeId = account?.storeId || ''
     try {
       if (isFirebaseConfigured) {
-        try {
-          await deleteManagedAccountViaFunction(uid)
-          setOk('تم حذف الحساب بالكامل — عند الدخول سيُطلب إنشاء حساب جديد')
-        } catch {
-          await purgeUserDataClient(uid, {
-            email: account?.email,
-            restaurantId,
-          })
-          setOk(
-            'تم حذف بيانات الحساب من الموقع. إن بقي في Firebase Authentication احذفه من Console حتى يستطيع إنشاء حساب بنفس الإيميل.'
-          )
-        }
-        if (account?.email) {
-          await removeAccountEmail(account.email).catch(() => {})
-        }
+        await deleteManagedAccountFully(uid, {
+          email: account?.email,
+          restaurantId,
+          mallId,
+          storeId,
+        })
+        setOk('تم حذف الحساب بالكامل من الموقع ومن Firebase Authentication — يمكن إعادة استخدام نفس الإيميل')
       } else {
         deleteManagedAccount(uid)
         setOk('تم حذف الحساب')
@@ -493,6 +527,19 @@ export function AdminAccountsPage() {
       await loadData()
     } catch (err) {
       setError(err.message || 'فشل حذف الحساب')
+    }
+  }
+
+  const onTogglePlace = async (place) => {
+    if (!place?.id || !isFirebaseConfigured) return
+    setError('')
+    try {
+      const nextActive = place.active === false
+      await updateRestaurant(place.id, { active: nextActive })
+      setOk(nextActive ? 'تم تشغيل المطعم — سيظهر للعملاء' : 'تم إيقاف المطعم — اختفى من قائمة العملاء')
+      await loadData()
+    } catch (err) {
+      setError(err.message || 'فشل تغيير حالة المطعم')
     }
   }
 
@@ -516,6 +563,8 @@ export function AdminAccountsPage() {
   const roleLabel = {
     customer: 'عميل',
     restaurant: 'مطعم',
+    mall: 'مول',
+    store: 'متجر',
     delivery: 'دليفري',
     admin: 'مدير',
   }
@@ -534,7 +583,7 @@ export function AdminAccountsPage() {
         <div>
           <h2 className="page-title">إدارة الحسابات</h2>
           <p className="page-sub">
-            إنشاء حسابات المطاعم والدليفري من هنا — الحساب يُنشأ في Firebase Auth مباشرة، وكلمة المرور مؤقتة ويُجبر تغييرها عند أول دخول
+            إنشاء حسابات المطاعم والدليفري والمولات والمتاجر من هنا — الحساب يُنشأ في Firebase Auth بإيميل وكلمة مرور مؤقتة، ويُجبر تغييرها عند أول دخول
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -788,7 +837,9 @@ export function AdminAccountsPage() {
                   key={place.id}
                   account={account}
                   roleLabel={roleLabel[account.role]}
+                  active={place.active !== false}
                   onEdit={() => openEditRestaurant(account, place)}
+                  onToggle={() => onTogglePlace(place)}
                   onDelete={() => onDeleteUser(account.uid)}
                 />
               )
@@ -803,18 +854,29 @@ export function AdminAccountsPage() {
                 <div>
                   <strong>{place.name}</strong>
                   <div className="muted">
-                    مطعم في القائمة · {place.category || place.cuisineType || '—'}
+                    {places.filter((row) => placeNameKey(row.name) === placeNameKey(place.name)).length > 1
+                      ? 'نسخة مكررة بدون حساب — احذفها إن كان لها نفس الاسم'
+                      : 'مطعم في القائمة'}
+                    {' · '}
+                    {place.category || place.cuisineType || '—'}
                     {place.rating != null ? ` · ⭐ ${place.rating}` : ''}
                   </div>
                 </div>
                 <div style={{ textAlign: 'left', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <StatusBadge status="active" />
+                  <StatusBadge status={place.active === false ? 'paused' : 'active'} />
                   <button
                     type="button"
                     className="btn btn-outline"
                     onClick={() => openEditPlace(place)}
                   >
                     تعديل معلومات
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    onClick={() => onTogglePlace(place)}
+                  >
+                    {place.active === false ? 'تشغيل' : 'إيقاف'}
                   </button>
                   <button
                     type="button"
@@ -895,7 +957,7 @@ function EmptyHint({ text }) {
   return <div className="empty card">{text}</div>
 }
 
-function AccountCard({ account, roleLabel, onEdit, onDelete }) {
+function AccountCard({ account, roleLabel, onEdit, onDelete, onToggle, active = true }) {
   return (
     <div
       className="card"
@@ -914,10 +976,15 @@ function AccountCard({ account, roleLabel, onEdit, onDelete }) {
         </div>
       </div>
       <div style={{ textAlign: 'left', display: 'flex', flexDirection: 'column', gap: 6 }}>
-        <StatusBadge status="active" />
+        <StatusBadge status={active ? 'active' : 'paused'} />
         {onEdit && (
           <button type="button" className="btn btn-outline" onClick={onEdit}>
             تعديل معلومات
+          </button>
+        )}
+        {onToggle && (
+          <button type="button" className="btn btn-ghost" onClick={onToggle}>
+            {active ? 'إيقاف' : 'تشغيل'}
           </button>
         )}
         <button type="button" className="btn btn-ghost" onClick={onDelete}>

@@ -49,9 +49,9 @@ async function uploadImage(path, file) {
     )
   }
   const optimized = await compressImageFile(file, { maxWidth: 1200, quality: 0.82 })
-  const safeName = `${Date.now()}-${optimized.name.replace(/\s+/g, '-')}`
+  const safeName = `${Date.now()}-${String(optimized.name || 'image.jpg').replace(/[^\w.-]+/g, '-')}`
   const storageRef = ref(storage, `${path}/${safeName}`)
-  const contentType = optimized.type?.startsWith('image/') ? optimized.type : 'image/jpeg'
+  const contentType = 'image/jpeg'
   await withTimeout(
     uploadBytes(storageRef, optimized, {
       contentType,

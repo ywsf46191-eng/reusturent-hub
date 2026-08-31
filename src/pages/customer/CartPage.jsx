@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import { RESTAURANTS } from '../../data/mock'
 import { EmptyState } from '../../components/ui'
 import {
+  FiCheckCircle,
   FiMapPin,
   FiMessageSquare,
   FiPhone,
@@ -35,6 +37,7 @@ const T = {
   savedLocal:
     'تم حفظ بيانات الطلب — فعّل Firebase لإرسال الطلب فعلياً',
   success: 'تم إرسال الطلب بنجاح',
+  successSub: 'استلم المطعم طلبك وسيبدأ التحضير قريباً. يمكنك متابعة الحالة من حسابك.',
   fail: 'تعذر إرسال الطلب',
   shekel: 'شيكل',
   restaurantDefault: 'مطعم',
@@ -42,10 +45,12 @@ const T = {
 
 const emptyPayment = emptyPaymentInfo()
 
-export function CartPage({ inModal = false, onClose }) {
+export function CartPage({ inModal = false, onClose, onOrderSent }) {
+  const navigate = useNavigate()
   const { cart, updateQty, cartTotal, clearCart, user, isFirebaseConfigured } = useAuth()
   const [submitting, setSubmitting] = useState(false)
   const [message, setMessage] = useState('')
+  const [orderSent, setOrderSent] = useState(null)
   const [deliveryFee, setDeliveryFee] = useState(10)
   const [paymentInfo, setPaymentInfo] = useState(emptyPayment)
   const [receiptFile, setReceiptFile] = useState(null)
@@ -219,7 +224,7 @@ export function CartPage({ inModal = false, onClose }) {
         receiptUrl = await uploadOrderReceipt(user.uid, receiptFile)
       }
 
-      await createOrder({
+      const created = await createOrder({
         customerId: user.uid,
         customer: { name: checkout.name.trim(), phone: checkout.phone.trim() },
         restaurantId,
@@ -242,16 +247,78 @@ export function CartPage({ inModal = false, onClose }) {
         paymentNote,
         receiptUrl,
       })
+      setOrderSent({
+        id: created?.id || '',
+        restaurantName: restaurantName || livePlace.name || T.restaurantDefault,
+        total: grandTotal,
+      })
+      onOrderSent?.()
       clearCart()
       setReceiptFile(null)
       setReceiptPreview('')
       setCheckout((prev) => ({ ...prev, paymentNote: '', notes: '', discountCode: '' }))
-      setMessage(T.success)
+      setMessage('')
     } catch (err) {
       setMessage(err.message || T.fail)
     } finally {
       setSubmitting(false)
     }
+  }
+
+  const goToOrders = () => {
+    onClose?.()
+    navigate('/app/account')
+  }
+
+  const handleClose = () => {
+    if (onClose) {
+      onClose()
+      return
+    }
+    navigate('/app')
+  }
+
+  if (orderSent) {
+    const orderRef = orderSent.id ? String(orderSent.id).slice(-6).toUpperCase() : ''
+    return (
+      <div
+        className={`order-success${inModal ? ' cart-modal-body' : ''}`}
+        role="status"
+        aria-live="polite"
+      >
+        <div className="order-success-icon" aria-hidden>
+          <FiCheckCircle size={42} />
+        </div>
+        <h2 className="order-success-title">{T.success}</h2>
+        <p className="order-success-sub">{T.successSub}</p>
+        <div className="order-success-meta">
+          {orderRef ? (
+            <div className="order-success-row">
+              <span className="muted">رقم الطلب</span>
+              <strong dir="ltr">{orderRef}</strong>
+            </div>
+          ) : null}
+          <div className="order-success-row">
+            <span className="muted">المكان</span>
+            <strong>{orderSent.restaurantName}</strong>
+          </div>
+          <div className="order-success-row">
+            <span className="muted">الإجمالي</span>
+            <strong>
+              {orderSent.total} {T.shekel}
+            </strong>
+          </div>
+        </div>
+        <div className="card cart-actions cart-actions-modal">
+          <button type="button" className="btn btn-outline" onClick={goToOrders}>
+            عرض طلباتي
+          </button>
+          <button type="button" className="btn btn-primary" onClick={handleClose}>
+            إغلاق
+          </button>
+        </div>
+      </div>
+    )
   }
 
   if (cart.length === 0) {

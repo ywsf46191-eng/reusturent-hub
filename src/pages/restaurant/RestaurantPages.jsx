@@ -19,11 +19,7 @@ import {
   subscribeRestaurantOrders,
   updateOrderStatus,
 } from '../../services/orders'
-import {
-  getRestaurant,
-  getRestaurantByOwner,
-  updateRestaurant,
-} from '../../services/restaurants'
+import { resolvePlace, updatePlace } from '../../services/places'
 import { uploadRestaurantAsset } from '../../services/firestore'
 import {
   getSubscriptionForRestaurant,
@@ -119,7 +115,7 @@ export function RestaurantOrdersPage() {
     async function loadRestaurant() {
       if (!isFirebaseConfigured || !restaurantId) return
       try {
-        const data = await getRestaurant(restaurantId)
+        const data = await resolvePlace(restaurantId)
         if (!cancelled && data) setRestaurant(data)
       } catch {
         // ignore
@@ -509,18 +505,17 @@ export function RestaurantMenuManagePage() {
       let result
       try {
         result = await savePayload(payload)
+        setMessage(result?.imageWarning || 'تم حفظ الصنف بنجاح')
       } catch (err) {
-        if (payload.imageFile && window.confirm(
-          `${err.message || 'تعذر رفع الصورة'}\n\nهل تريد حفظ الصنف بدون صورة؟`
-        )) {
+        if (payload.imageFile) {
           result = await savePayload({ ...payload, imageFile: null, skipImageOnUploadError: true })
+          setMessage('تم حفظ الصنف بدون صورة — تعذر رفع الصورة، حاول مرة أخرى لاحقاً')
         } else {
           throw err
         }
       }
       setModalOpen(false)
       setEditing(null)
-      setMessage(result?.imageWarning || 'تم حفظ الصنف بنجاح')
     } catch (err) {
       setMessage(err.message || 'فشل حفظ الصنف')
     } finally {
@@ -565,10 +560,15 @@ export function RestaurantMenuManagePage() {
           <h2 className="page-title">القائمة</h2>
           <p className="page-sub">أضف أقسامك ثم ضع الأصناف داخل كل قسم</p>
         </div>
-        <button type="button" className="btn btn-primary" onClick={openAdd} disabled={!categories.length}>
+        <button type="button" className="btn btn-primary" onClick={openAdd}>
           + إضافة صنف
         </button>
       </div>
+      {!restaurantId && isFirebaseConfigured && (
+        <p className="page-sub" style={{ color: 'var(--danger)' }}>
+          الحساب غير مربوط بمطعم بعد — سجّل الخروج ثم ادخل من جديد، أو اطلب من المدير إعادة إنشاء الحساب
+        </p>
+      )}
       {message && <p className="page-sub">{message}</p>}
 
       <MenuCategoriesPanel
@@ -653,8 +653,8 @@ export function RestaurantSubscriptionPage() {
 
       try {
         const restaurantData = restaurantId
-          ? await getRestaurant(restaurantId)
-          : await getRestaurantByOwner(user?.uid)
+          ? await resolvePlace(restaurantId)
+          : null
         if (!cancelled && restaurantData) {
           setRestaurant(restaurantData)
           setLogoPreview(restaurantData.logoUrl || '')
@@ -710,7 +710,7 @@ export function RestaurantSubscriptionPage() {
       if (isFirebaseConfigured && (restaurant?.id || user?.restaurantId)) {
         const id = restaurant?.id || user.restaurantId
         const logoUrl = await uploadRestaurantAsset(id, logoFile)
-        await updateRestaurant(id, { logoUrl })
+        await updatePlace(id, { logoUrl })
         setRestaurant((prev) => ({ ...(prev || {}), logoUrl }))
         setMessage('تم حفظ شعار المطعم')
       } else {

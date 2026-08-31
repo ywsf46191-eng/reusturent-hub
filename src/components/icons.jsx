@@ -1,5 +1,6 @@
 import {
   FiBell,
+  FiCheckCircle,
   FiCreditCard,
   FiHeadphones,
   FiHelpCircle,
@@ -32,6 +33,7 @@ export const NavIcons = {
 
 export {
   FiBell,
+  FiCheckCircle,
   FiCreditCard,
   FiHeadphones,
   FiHelpCircle,

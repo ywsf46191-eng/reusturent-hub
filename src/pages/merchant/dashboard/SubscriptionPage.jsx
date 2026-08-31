@@ -35,8 +35,9 @@ export default function SubscriptionPage() {
     async function load() {
       setLoading(true)
       try {
-        if (isFirebaseConfigured && user?.restaurantId) {
-          const sub = await getSubscriptionForRestaurant(user.restaurantId)
+        const placeId = user?.restaurantId || user?.mallId || user?.storeId
+        if (isFirebaseConfigured && placeId) {
+          const sub = await getSubscriptionForRestaurant(placeId)
           if (!cancelled) setSubscription(sub)
         } else if (!cancelled) {
           setSubscription({

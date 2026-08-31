@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { FiBell, FiPackage, FiCreditCard, FiX, FiExternalLink, FiDollarSign } from "react-icons/fi";
 import { FaTrophy } from "react-icons/fa";
+import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../../context/AuthContext";
+import { printInvoice } from "../../../utils/invoice";
 import { useOwnedRestaurantId } from "../../../hooks/useOwnedRestaurantId";
 import {
   confirmOrderReceived,
@@ -20,6 +22,7 @@ const statusStyles = {
 };
 
 function SubscriptionBanner() {
+  const navigate = useNavigate();
   const [visible, setVisible] = useState(true);
   if (!visible) return null;
 
@@ -43,6 +46,8 @@ function SubscriptionBanner() {
           <FiX size={18} />
         </button>
         <button
+          type="button"
+          onClick={() => navigate("/merchant/subscription")}
           style={{
             backgroundColor: "#FDC700",
             color: "#FFFFFF",
@@ -165,6 +170,19 @@ function OrderCard({ order, onConfirm, onReject, onReady, busyId }) {
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <p className="text-lg font-bold text-[var(--orange)] mb-0">{order.total} شيكل</p>
+        <button
+          type="button"
+          onClick={() => {
+            try {
+              printInvoice(order, { restaurantName: order.restaurantName || "المطعم" })
+            } catch (err) {
+              window.alert(err.message || "تعذر طباعة الفاتورة")
+            }
+          }}
+          className="bg-white border border-[var(--border)] text-sm font-medium px-4 py-1.5 rounded-[var(--radius)]"
+        >
+          طباعة فاتورة
+        </button>
         {order.rawStatus === ORDER_STATUS.preparing ? (
           <button
             onClick={() => onReady(order.id)}

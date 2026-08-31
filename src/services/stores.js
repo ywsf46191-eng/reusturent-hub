@@ -42,6 +42,15 @@ export async function getStore(id) {
   return { id: snap.id, ...snap.data() }
 }
 
+export async function getStoreByOwner(ownerId) {
+  if (!ownerId) return null
+  const db = requireDb()
+  const snap = await getDocs(query(collection(db, 'stores'), where('ownerId', '==', ownerId)))
+  if (snap.empty) return null
+  const first = snap.docs[0]
+  return { id: first.id, ...first.data() }
+}
+
 export async function createStore(payload) {
   const db = requireDb()
   const ref = await addDoc(collection(db, 'stores'), {
@@ -75,9 +84,78 @@ export async function deleteStore(storeId) {
   await deleteDoc(doc(db, 'stores', storeId))
 }
 
+function mergePlaceItems(primary, secondary) {
+  const seen = new Set()
+  return [...primary, ...secondary].filter((item) => {
+    if (seen.has(item.id)) return false
+    seen.add(item.id)
+    return true
+  })
+}
+
 export async function listStoreItems(storeId) {
+  if (!storeId) return []
   const db = requireDb()
-  const q = query(collection(db, 'storeItems'), where('storeId', '==', storeId))
-  const snap = await getDocs(q)
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }))
+  const [storeSnap, menuSnap] = await Promise.all([
+    getDocs(query(collection(db, 'storeItems'), where('storeId', '==', storeId))),
+    getDocs(query(collection(db, 'menuItems'), where('restaurantId', '==', storeId))),
+  ])
+  const fromStore = storeSnap.docs.map((d) => ({ id: d.id, ...d.data(), storeId }))
+  const fromMenu = menuSnap.docs.map((d) => ({
+    id: d.id,
+    ...d.data(),
+    storeId: d.data().storeId || storeId,
+  }))
+  return mergePlaceItems(fromStore, fromMenu)
+}
+
+export function subscribeStoreItems(storeId, callback) {
+  if (!storeId) {
+    callback([])
+    return () => {}
+  }
+
+  let db
+  try {
+    db = requireDb()
+  } catch {
+    callback([])
+    return () => {}
+  }
+
+  let storeRows = []
+  let menuRows = []
+  const emit = () => callback(mergePlaceItems(storeRows, menuRows))
+
+  const unsubStore = onSnapshot(
+    query(collection(db, 'storeItems'), where('storeId', '==', storeId)),
+    (snap) => {
+      storeRows = snap.docs.map((d) => ({ id: d.id, ...d.data(), storeId }))
+      emit()
+    },
+    () => {
+      storeRows = []
+      emit()
+    }
+  )
+  const unsubMenu = onSnapshot(
+    query(collection(db, 'menuItems'), where('restaurantId', '==', storeId)),
+    (snap) => {
+      menuRows = snap.docs.map((d) => ({
+        id: d.id,
+        ...d.data(),
+        storeId: d.data().storeId || storeId,
+      }))
+      emit()
+    },
+    () => {
+      menuRows = []
+      emit()
+    }
+  )
+
+  return () => {
+    unsubStore()
+    unsubMenu()
+  }
 }

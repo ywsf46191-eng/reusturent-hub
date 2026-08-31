@@ -36,6 +36,7 @@ export function StatusBadge({ status }) {
     waiting: ['انتظار سائق', 'badge-blue'],
     received: ['تم الاستلام', 'badge-purple'],
     active: ['نشط', 'badge-green'],
+    paused: ['متوقف', 'badge-gray'],
     ended: ['انتهى', 'badge-gray'],
     busy: ['مشغول', 'badge-orange'],
     unavailable: ['غير متاح', 'badge-gray'],

@@ -9,6 +9,7 @@ import {
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   updatePassword,
   updateProfile,
@@ -28,6 +29,8 @@ import { ROLES } from '../data/mock'
 import { createManagedAccountViaFunction } from '../services/admin'
 import { createManagedAccountClient } from '../services/createManagedAccountClient'
 import { getRestaurantByOwner, prefetchRestaurants } from '../services/restaurants'
+import { getMallByOwner } from '../services/malls'
+import { getStoreByOwner } from '../services/stores'
 import { APP_NAME, APP_URL } from '../lib/branding'
 import { formatAuthError, NO_ACCOUNT_MESSAGE, LOGIN_FAILED_MESSAGE } from '../lib/authErrors'
 import { accountEmailExists, syncAccountEmail } from '../services/accountEmails'
@@ -43,30 +46,70 @@ function withAuthAction(fn) {
     })
 }
 
-async function attachRestaurantScope(profile, fbUser) {
-  if (!profile || profile.role !== 'restaurant') return profile
+const MERCHANT_ROLES = ['restaurant', 'mall', 'store']
 
+async function findOwnedPlace(role, uid) {
+  if (role === 'mall') return getMallByOwner(uid)
+  if (role === 'store') return getStoreByOwner(uid)
+  return getRestaurantByOwner(uid)
+}
+
+function placeIdField(role) {
+  if (role === 'mall') return 'mallId'
+  if (role === 'store') return 'storeId'
+  return 'restaurantId'
+}
+
+function placeCollection(role) {
+  if (role === 'mall') return 'malls'
+  if (role === 'store') return 'stores'
+  return 'restaurants'
+}
+
+async function attachRestaurantScope(profile, fbUser) {
+  if (!profile || !MERCHANT_ROLES.includes(profile.role)) return profile
+
+  const field = placeIdField(profile.role)
   let next = { ...profile }
-  if (!next.restaurantId) {
-    const owned = await getRestaurantByOwner(fbUser.uid)
+  const existingId = next[field] || next.restaurantId
+
+  if (!existingId) {
+    const owned = await findOwnedPlace(profile.role, fbUser.uid)
     if (owned?.id) {
+      next[field] = owned.id
       next.restaurantId = owned.id
-      await setDoc(
-        doc(db, 'users', fbUser.uid),
-        { restaurantId: owned.id, updatedAt: new Date().toISOString() },
-        { merge: true }
-      )
     }
+  } else {
+    next[field] = existingId
+    next.restaurantId = existingId
   }
 
   if (next.restaurantId) {
-    const restaurantSnap = await getDoc(doc(db, 'restaurants', next.restaurantId))
-    if (restaurantSnap.exists()) {
-      const restaurant = restaurantSnap.data()
+    try {
+      await setDoc(
+        doc(db, 'users', fbUser.uid),
+        { [field]: next.restaurantId, restaurantId: next.restaurantId, updatedAt: new Date().toISOString() },
+        { merge: true }
+      )
+    } catch {
+      // الربط يُعاد في الدخول التالي إن فشلت المزامنة
+    }
+
+    const placeRef = doc(db, placeCollection(profile.role), next.restaurantId)
+    const placeSnap = await getDoc(placeRef)
+    if (placeSnap.exists()) {
+      const place = placeSnap.data()
+      if (!place.ownerId) {
+        try {
+          await setDoc(placeRef, { ownerId: fbUser.uid, updatedAt: new Date().toISOString() }, { merge: true })
+        } catch {
+          /* ignore */
+        }
+      }
       next = {
         ...next,
-        businessName: next.businessName || restaurant.name,
-        logoUrl: restaurant.logoUrl || next.logoUrl || '',
+        businessName: next.businessName || place.name,
+        logoUrl: place.logoUrl || next.logoUrl || '',
       }
     }
   }
@@ -77,8 +120,28 @@ async function attachRestaurantScope(profile, fbUser) {
 const AuthContext = createContext(null)
 
 const LOCAL_KEY = 'rh_user'
+const GOOGLE_CREATE_KEY = 'rh_google_create'
 const googleProvider = new GoogleAuthProvider()
 googleProvider.setCustomParameters({ prompt: 'select_account' })
+
+function readGoogleCreateFlag() {
+  try {
+    const flagged = sessionStorage.getItem(GOOGLE_CREATE_KEY) === '1'
+    sessionStorage.removeItem(GOOGLE_CREATE_KEY)
+    return flagged
+  } catch {
+    return false
+  }
+}
+
+function writeGoogleCreateFlag(createIfMissing) {
+  try {
+    if (createIfMissing) sessionStorage.setItem(GOOGLE_CREATE_KEY, '1')
+    else sessionStorage.removeItem(GOOGLE_CREATE_KEY)
+  } catch {
+    /* ignore */
+  }
+}
 
 function readLocalUser() {
   try {
@@ -152,6 +215,16 @@ export function pathForRole(role) {
   return ROLES[role]?.path || '/app'
 }
 
+export function labelForRole(role) {
+  return ROLES[role]?.label || 'مستخدم'
+}
+
+export function themeClassForRole(role) {
+  if (role === 'mall') return ' theme-malls'
+  if (role === 'store') return ' theme-stores'
+  return ''
+}
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(readLocalUser)
   const [loading, setLoading] = useState(() => {
@@ -183,7 +256,9 @@ export function AuthProvider({ children }) {
       }
 
       try {
-        const profile = await resolveSessionProfile(fbUser, { createIfMissing: false })
+        const profile = await resolveSessionProfile(fbUser, {
+          createIfMissing: readGoogleCreateFlag(),
+        })
         if (!profile) {
           await signOut(auth)
           setUser(null)
@@ -250,29 +325,38 @@ export function AuthProvider({ children }) {
     if (!isFirebaseConfigured) {
       throw new Error('فعّل Firebase لتسجيل الدخول عبر Google')
     }
+
+    const finishGoogleUser = async (fbUser) => {
+      const profile = await resolveSessionProfile(fbUser, { createIfMissing })
+      if (!profile) {
+        await signOut(auth)
+        throw new Error(NO_ACCOUNT_MESSAGE)
+      }
+      setUser(profile)
+      writeLocalUser(profile)
+      setLoading(false)
+      return profile
+    }
+
     return withAuthAction(async () => {
       try {
         const result = await signInWithPopup(auth, googleProvider)
-        const profile = await resolveSessionProfile(result.user, { createIfMissing })
-        if (!profile) {
-          await signOut(auth)
-          throw new Error(NO_ACCOUNT_MESSAGE)
-        }
-        setUser(profile)
-        writeLocalUser(profile)
-        setLoading(false)
-        return profile
+        return finishGoogleUser(result.user)
       } catch (err) {
         if (err?.message === NO_ACCOUNT_MESSAGE) throw err
-        const code = err?.code || ''
+        const code = String(err?.code || '')
+        if (code.includes('account-exists')) throw err
         if (
-          code.includes('popup-closed') ||
           code.includes('popup-blocked') ||
-          code.includes('account-exists') ||
-          code.includes('cancelled-popup')
+          code.includes('cancelled-popup') ||
+          code.includes('operation-not-supported') ||
+          code.includes('web-storage-unsupported')
         ) {
-          throw err
+          writeGoogleCreateFlag(createIfMissing)
+          await signInWithRedirect(auth, googleProvider)
+          return undefined
         }
+        if (code.includes('popup-closed')) throw err
         throw formatAuthError(err, err?.message || 'فشل الدخول عبر Google')
       }
     })
@@ -341,21 +425,13 @@ export function AuthProvider({ children }) {
     phone,
     role,
     businessName = '',
+    placePatch = {},
   }) => {
-    if (role !== 'restaurant' && role !== 'delivery') {
-      throw new Error('يمكن إنشاء حساب مطعم أو دليفري فقط من لوحة التحكم')
+    if (!['restaurant', 'delivery', 'mall', 'store'].includes(role)) {
+      throw new Error('يمكن إنشاء حساب مطعم أو مول أو متجر أو دليفري فقط من لوحة التحكم')
     }
 
     const normalizedEmail = String(email).trim().toLowerCase()
-    if (await accountEmailExists(normalizedEmail)) {
-      throw new Error('هذا الإيميل مستخدم مسبقاً في النظام — استخدم إيميلاً مختلفاً')
-    }
-    if (auth) {
-      const methods = await fetchSignInMethodsForEmail(auth, normalizedEmail)
-      if (methods.length) {
-        throw new Error('هذا الإيميل مستخدم مسبقاً في Firebase — استخدم إيميلاً مختلفاً')
-      }
-    }
 
     if (isFirebaseConfigured) {
       try {
@@ -366,8 +442,13 @@ export function AuthProvider({ children }) {
           phone,
           role,
           businessName,
+          placePatch,
         })
       } catch (err) {
+        const msg = String(err?.message || err?.code || '')
+        if (msg.includes('already-exists') || msg.includes('مستخدم مسبقاً')) {
+          throw new Error('هذا الإيميل مرتبط بحساب موجود حالياً — احذفه من لوحة الإدارة أولاً')
+        }
         try {
           return await createManagedAccountClient({
             name,
@@ -376,6 +457,7 @@ export function AuthProvider({ children }) {
             phone,
             role,
             businessName,
+            placePatch,
           })
         } catch (clientErr) {
           throw formatAuthError(clientErr, 'فشل إنشاء الحساب')

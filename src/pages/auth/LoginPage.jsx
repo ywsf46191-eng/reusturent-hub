@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { pathForRole, useAuth } from '../../context/AuthContext'
+import { formatAuthError } from '../../lib/authErrors'
 import { APP_NAME } from '../../lib/branding'
 import { FiEye, FiEyeOff } from 'react-icons/fi'
 
@@ -38,7 +39,7 @@ export default function LoginPage() {
       const profile = await login({ email, password })
       finishLogin(profile)
     } catch (err) {
-      setError(err.message || 'فشل تسجيل الدخول')
+      setError(formatAuthError(err, err.message || 'فشل تسجيل الدخول').message)
     } finally {
       setLoading(false)
     }
@@ -49,19 +50,15 @@ export default function LoginPage() {
     setLoading(true)
     try {
       const profile = await loginWithGoogle()
+      if (!profile) return
       finishLogin(profile)
     } catch (err) {
       const code = err?.code || ''
-      if (code.includes('popup-closed')) {
-        setError('تم إغلاق نافذة تسجيل الدخول')
-      } else if (code.includes('account-exists')) {
+      if (code.includes('account-exists')) {
         setError('هذا الإيميل مرتبط بطريقة دخول أخرى — سجّل الدخول بالإيميل وكلمة المرور')
-      } else if (code.includes('popup-blocked')) {
-        setError('المتصفح منع نافذة Google — اسمح بالنوافذ المنبثقة وأعد المحاولة')
       } else {
-        setError(err.message || 'فشل الدخول عبر Google')
+        setError(formatAuthError(err, err.message || 'فشل الدخول عبر Google').message)
       }
-    } finally {
       setLoading(false)
     }
   }

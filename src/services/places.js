@@ -1,6 +1,6 @@
-import { getRestaurant, normalizePaymentInfo } from './restaurants.js'
-import { getMall } from './malls.js'
-import { getStore } from './stores.js'
+import { getRestaurant, normalizePaymentInfo, updateRestaurant } from './restaurants.js'
+import { getMall, updateMall } from './malls.js'
+import { getStore, updateStore } from './stores.js'
 
 export async function resolvePlace(placeId) {
   if (!placeId) return null
@@ -36,6 +36,14 @@ export async function resolvePlace(placeId) {
   }
 
   return null
+}
+
+export async function updatePlace(placeId, patch) {
+  const place = await resolvePlace(placeId)
+  if (!place) throw new Error('المكان غير موجود')
+  if (place.placeType === 'mall') return updateMall(placeId, patch)
+  if (place.placeType === 'store') return updateStore(placeId, patch)
+  return updateRestaurant(placeId, patch)
 }
 
 export function applyKnownDiscount(code, subtotal) {

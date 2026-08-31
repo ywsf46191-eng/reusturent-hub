@@ -50,8 +50,9 @@ import {
   AdminWalletsPage,
 } from './pages/admin/AdminPages'
 
-function Protected({ role }) {
+function Protected({ role, roles }) {
   const { user, loading } = useAuth()
+  const allowed = roles || (role ? [role] : null)
 
   if (loading) {
     return (
@@ -63,7 +64,7 @@ function Protected({ role }) {
 
   if (!user) return <Navigate to="/login" replace />
   if (user.mustChangePassword) return <Navigate to="/change-password" replace />
-  if (role && user.role !== role) {
+  if (allowed && !allowed.includes(user.role)) {
     return <Navigate to="/" replace />
   }
 
@@ -75,7 +76,9 @@ function Landing() {
   if (!user) return <Navigate to="/login" replace />
   if (user.mustChangePassword) return <Navigate to="/change-password" replace />
   if (user.role === 'admin') return <Navigate to="/admin" replace />
-  if (user.role === 'restaurant') return <Navigate to="/restaurant" replace />
+  if (user.role === 'restaurant' || user.role === 'mall' || user.role === 'store') {
+    return <Navigate to="/restaurant" replace />
+  }
   if (user.role === 'delivery') return <Navigate to="/delivery" replace />
   return <Navigate to="/app" replace />
 }
@@ -105,7 +108,7 @@ export default function App() {
         </Route>
       </Route>
 
-      <Route element={<Protected role="restaurant" />}>
+      <Route element={<Protected roles={['restaurant', 'mall', 'store']} />}>
         <Route path="/merchant" element={<MerchantLayout />}>
           <Route index element={<OrdersPage />} />
           <Route path="menu" element={<MenuPage />} />

@@ -54,20 +54,36 @@ service cloud.firestore {
       return role() == 'restaurant';
     }
 
+    function isMall() {
+      return role() == 'mall';
+    }
+
+    function isStore() {
+      return role() == 'store';
+    }
+
     function isDelivery() {
       return role() == 'delivery';
     }
 
-    function ownsRestaurant(restaurantId) {
-      return isRestaurant()
-        && restaurantId is string
-        && restaurantId.size() > 0
-        && exists(restaurantPath(restaurantId))
+    function isMerchant() {
+      return isRestaurant() || isMall() || isStore();
+    }
+
+    function canManagePlace(placeId) {
+      return placeId is string
+        && placeId.size() > 0
+        && signedIn()
         && (
-          get(restaurantPath(restaurantId)).data.ownerId == request.auth.uid
+          isBootstrapAdmin()
+          || (userExists() && userDoc().role == 'admin')
           || (
-            get(restaurantPath(restaurantId)).data.get('ownerId', '') == ''
-            && userDoc().get('restaurantId', '') == restaurantId
+            userExists()
+            && (
+              userDoc().get('restaurantId', '') == placeId
+              || userDoc().get('mallId', '') == placeId
+              || userDoc().get('storeId', '') == placeId
+            )
           )
         );
     }
@@ -80,16 +96,33 @@ service cloud.firestore {
 
     function sameLockedUserFields() {
       return request.resource.data.role == resource.data.role
-        && resource.data.get('restaurantId', '') == request.resource.data.get('restaurantId', '');
+        && resource.data.get('restaurantId', '') == request.resource.data.get('restaurantId', '')
+        && resource.data.get('mallId', '') == request.resource.data.get('mallId', '')
+        && resource.data.get('storeId', '') == request.resource.data.get('storeId', '');
     }
 
     function canAttachOwnedRestaurant() {
-      return isRestaurant()
+      return isMerchant()
         && resource.data.get('restaurantId', '') == ''
         && request.resource.data.restaurantId is string
         && request.resource.data.restaurantId.size() > 0
-        && exists(restaurantPath(request.resource.data.restaurantId))
-        && get(restaurantPath(request.resource.data.restaurantId)).data.ownerId == request.auth.uid;
+        && (
+          (
+            exists(restaurantPath(request.resource.data.restaurantId))
+            && (
+              get(restaurantPath(request.resource.data.restaurantId)).data.get('ownerId', '') == request.auth.uid
+              || get(restaurantPath(request.resource.data.restaurantId)).data.get('ownerId', '') == ''
+            )
+          )
+          || (
+            exists(mallPath(request.resource.data.restaurantId))
+            && get(mallPath(request.resource.data.restaurantId)).data.get('ownerId', '') == request.auth.uid
+          )
+          || (
+            exists(storePath(request.resource.data.restaurantId))
+            && get(storePath(request.resource.data.restaurantId)).data.get('ownerId', '') == request.auth.uid
+          )
+        );
     }
 
     function placeIsActive(placeId) {
@@ -143,32 +176,39 @@ service cloud.firestore {
     match /restaurants/{restaurantId} {
       allow read: if true;
       allow create: if isAdmin();
-      allow update: if isAdmin() || ownsRestaurant(restaurantId);
+      allow update: if isAdmin()
+        || canManagePlace(restaurantId)
+        || (
+          isRestaurant()
+          && resource.data.get('ownerId', '') == ''
+          && request.resource.data.ownerId == request.auth.uid
+          && userDoc().get('restaurantId', '') == restaurantId
+        );
       allow delete: if isAdmin();
     }
 
     match /menuItems/{itemId} {
       allow read: if true;
       allow create: if isAdmin()
-        || (ownsRestaurant(request.resource.data.restaurantId));
-      allow update: if (isAdmin() || ownsRestaurant(resource.data.restaurantId))
+        || canManagePlace(request.resource.data.restaurantId);
+      allow update: if (isAdmin() || canManagePlace(resource.data.restaurantId))
         && request.resource.data.restaurantId == resource.data.restaurantId;
-      allow delete: if isAdmin() || ownsRestaurant(resource.data.restaurantId);
+      allow delete: if isAdmin() || canManagePlace(resource.data.restaurantId);
     }
 
     match /menuCategories/{categoryId} {
       allow read: if true;
       allow create: if isAdmin()
-        || ownsRestaurant(request.resource.data.restaurantId);
-      allow update: if (isAdmin() || ownsRestaurant(resource.data.restaurantId))
+        || canManagePlace(request.resource.data.restaurantId);
+      allow update: if (isAdmin() || canManagePlace(resource.data.restaurantId))
         && request.resource.data.restaurantId == resource.data.restaurantId;
-      allow delete: if isAdmin() || ownsRestaurant(resource.data.restaurantId);
+      allow delete: if isAdmin() || canManagePlace(resource.data.restaurantId);
     }
 
     match /orders/{orderId} {
       allow read: if isAdmin()
         || (isCustomer() && resource.data.customerId == request.auth.uid)
-        || ownsRestaurant(resource.data.restaurantId)
+        || canManagePlace(resource.data.restaurantId)
         || (isDelivery() && resource.data.driverId == request.auth.uid);
 
       allow create: if isCustomer()
@@ -188,7 +228,7 @@ service cloud.firestore {
         && (
           isAdmin()
           || (
-            ownsRestaurant(resource.data.restaurantId)
+            canManagePlace(resource.data.restaurantId)
             && request.resource.data.diff(resource.data).affectedKeys()
               .hasOnly(['status', 'updatedAt', 'paymentConfirmed', 'confirmedAt', 'driverId'])
           )
@@ -224,7 +264,8 @@ service cloud.firestore {
     }
 
     match /notifications/{notificationId} {
-      allow read, update: if signedIn() && resource.data.userId == request.auth.uid;
+      allow read, update: if isAdmin()
+        || (signedIn() && resource.data.userId == request.auth.uid);
       allow create: if isAdmin()
         || (
           isCustomer()
@@ -239,7 +280,9 @@ service cloud.firestore {
 
     match /subscriptions/{subscriptionId} {
       allow read: if isAdmin()
-        || ownsRestaurant(resource.data.restaurantId)
+        || canManagePlace(resource.data.get('restaurantId', ''))
+        || canManagePlace(resource.data.get('mallId', ''))
+        || canManagePlace(resource.data.get('storeId', ''))
         || (isDelivery() && resource.data.userId == request.auth.uid);
       allow write: if isAdmin();
     }
@@ -268,22 +311,28 @@ service cloud.firestore {
 
     match /malls/{mallId} {
       allow read: if true;
-      allow write: if isAdmin();
+      allow create: if isAdmin();
+      allow update: if isAdmin() || canManagePlace(mallId);
+      allow delete: if isAdmin();
     }
 
     match /mallItems/{itemId} {
       allow read: if true;
-      allow write: if isAdmin();
+      allow create: if isAdmin() || canManagePlace(request.resource.data.mallId);
+      allow update, delete: if isAdmin() || canManagePlace(resource.data.mallId);
     }
 
     match /stores/{storeId} {
       allow read: if true;
-      allow write: if isAdmin();
+      allow create: if isAdmin();
+      allow update: if isAdmin() || canManagePlace(storeId);
+      allow delete: if isAdmin();
     }
 
     match /storeItems/{itemId} {
       allow read: if true;
-      allow write: if isAdmin();
+      allow create: if isAdmin() || canManagePlace(request.resource.data.storeId);
+      allow update, delete: if isAdmin() || canManagePlace(resource.data.storeId);
     }
 
     match /supportTickets/{ticketId} {

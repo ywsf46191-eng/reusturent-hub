@@ -105,20 +105,69 @@ async function deleteWhere(colName, field, value) {
   await Promise.all(snap.docs.map((d) => deleteDoc(d.ref)))
 }
 
-export async function purgeUserDataClient(uid, { email, restaurantId } = {}) {
+async function safeDeleteWhere(colName, field, value) {
+  try {
+    await deleteWhere(colName, field, value)
+  } catch {
+    // لا نوقف الحذف إذا فشل تنظيف مجموعة واحدة
+  }
+}
+
+export async function purgeUserDataClient(
+  uid,
+  { email, restaurantId, mallId, storeId } = {}
+) {
   const { removeAccountEmail, removeAccountEmailsForUid } = await import('./accountEmails.js')
   if (email) await removeAccountEmail(email).catch(() => {})
   await removeAccountEmailsForUid(uid).catch(() => {})
-  await deleteWhere('orders', 'customerId', uid)
-  await deleteWhere('notifications', 'userId', uid)
-  await deleteWhere('reviews', 'customerId', uid)
+  await safeDeleteWhere('orders', 'customerId', uid)
+  await safeDeleteWhere('notifications', 'userId', uid)
+  await safeDeleteWhere('reviews', 'customerId', uid)
+  await safeDeleteWhere('subscriptions', 'userId', uid)
+
   if (restaurantId) {
-    await deleteWhere('orders', 'restaurantId', restaurantId)
-    await deleteWhere('reviews', 'restaurantId', restaurantId)
+    await safeDeleteWhere('orders', 'restaurantId', restaurantId)
+    await safeDeleteWhere('reviews', 'restaurantId', restaurantId)
+    await safeDeleteWhere('menuItems', 'restaurantId', restaurantId)
+    await safeDeleteWhere('menuCategories', 'restaurantId', restaurantId)
+    await safeDeleteWhere('subscriptions', 'restaurantId', restaurantId)
     const { deleteRestaurant } = await import('./restaurants.js')
     await deleteRestaurant(restaurantId).catch(() => {})
   }
+  if (mallId) {
+    await safeDeleteWhere('orders', 'restaurantId', mallId)
+    await safeDeleteWhere('mallItems', 'mallId', mallId)
+    await safeDeleteWhere('menuItems', 'restaurantId', mallId)
+    await safeDeleteWhere('menuCategories', 'restaurantId', mallId)
+    const { deleteMall } = await import('./malls.js')
+    await deleteMall(mallId).catch(() => {})
+  }
+  if (storeId) {
+    await safeDeleteWhere('orders', 'restaurantId', storeId)
+    await safeDeleteWhere('storeItems', 'storeId', storeId)
+    await safeDeleteWhere('menuItems', 'restaurantId', storeId)
+    await safeDeleteWhere('menuCategories', 'restaurantId', storeId)
+    const { deleteStore } = await import('./stores.js')
+    await deleteStore(storeId).catch(() => {})
+  }
+
   const db = requireDb()
+  if (!restaurantId || !mallId || !storeId) {
+    const [ownedRestaurants, ownedMalls, ownedStores] = await Promise.all([
+      getDocs(query(collection(db, 'restaurants'), where('ownerId', '==', uid))).catch(() => null),
+      getDocs(query(collection(db, 'malls'), where('ownerId', '==', uid))).catch(() => null),
+      getDocs(query(collection(db, 'stores'), where('ownerId', '==', uid))).catch(() => null),
+    ])
+    const { deleteRestaurant } = await import('./restaurants.js')
+    const { deleteMall } = await import('./malls.js')
+    const { deleteStore } = await import('./stores.js')
+    await Promise.all([
+      ...(ownedRestaurants?.docs || []).map((d) => deleteRestaurant(d.id).catch(() => {})),
+      ...(ownedMalls?.docs || []).map((d) => deleteMall(d.id).catch(() => {})),
+      ...(ownedStores?.docs || []).map((d) => deleteStore(d.id).catch(() => {})),
+    ])
+  }
+
   await deleteDoc(doc(db, 'wallets', uid)).catch(() => {})
   await deleteUserDoc(uid)
 }
@@ -131,11 +180,46 @@ export async function updateUserDoc(uid, patch) {
   })
 }
 
-export async function deleteManagedAccountViaFunction(uid) {
+function isCallableUnavailable(err) {
+  const code = String(err?.code || '')
+  const msg = String(err?.message || '')
+  return (
+    code.includes('not-found') ||
+    code.includes('unavailable') ||
+    code.includes('internal') ||
+    msg.includes('CORS') ||
+    msg.includes('Failed to fetch') ||
+    msg.includes('Access-Control-Allow-Origin')
+  )
+}
+
+export async function deleteManagedAccountViaFunction(uid, email = '') {
   const fn = httpsCallable(getFunctionsApi(), 'deleteManagedAccount')
-  const result = await fn({ uid })
+  const result = await fn({ uid: uid || '', email: String(email || '').trim().toLowerCase() })
   return result.data
 }
+
+export async function deleteManagedAccountFully(uid, extra = {}) {
+  const email = String(extra.email || '').trim().toLowerCase()
+  try {
+    return await deleteManagedAccountViaFunction(uid, email)
+  } catch (err) {
+    await purgeUserDataClient(uid, {
+      email,
+      restaurantId: extra.restaurantId,
+      mallId: extra.mallId,
+      storeId: extra.storeId,
+    }).catch(() => {})
+    const detail = String(err?.message || err?.code || '')
+    throw new Error(
+      detail.includes('لا يمكن حذف حسابك')
+        ? detail
+        : 'تم حذف بيانات الحساب من الموقع، لكن تعذر حذفه من Firebase Authentication. أعد المحاولة بعد قليل حتى يمكن استخدام نفس الإيميل.'
+    )
+  }
+}
+
+export { isCallableUnavailable }
 
 export function subscribeReviews(restaurantId, callback) {
   const db = requireDb()

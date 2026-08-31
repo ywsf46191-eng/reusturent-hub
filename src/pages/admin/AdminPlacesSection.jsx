@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { StatusBadge } from '../../components/ui'
-import { createMall, deleteMall, listMalls, updateMall } from '../../services/malls'
-import { createStore, deleteStore, listStores, updateStore } from '../../services/stores'
+import { useAuth } from '../../context/AuthContext'
+import { deleteManagedAccountFully } from '../../services/admin'
+import { deleteMall, listMalls, updateMall } from '../../services/malls'
+import { deleteStore, listStores, updateStore } from '../../services/stores'
 
 const MALL_TYPES = [
   { id: 'fashion', name: 'أزياء' },
@@ -20,6 +22,10 @@ const STORE_TYPES = [
 ]
 
 const emptyForm = () => ({
+  managerName: '',
+  email: '',
+  phone: '',
+  password: '',
   name: '',
   categoryId: 'mixed',
   fee: 10,
@@ -31,6 +37,7 @@ const emptyForm = () => ({
 })
 
 export function AdminPlacesSection({ kind, isFirebaseConfigured }) {
+  const { createManagedAccount } = useAuth()
   const isMall = kind === 'mall'
   const categories = isMall ? MALL_TYPES : STORE_TYPES
   const label = isMall ? 'المول' : 'المتجر'
@@ -78,6 +85,10 @@ export function AdminPlacesSection({ kind, isFirebaseConfigured }) {
   const openEdit = (item) => {
     setEditing(item)
     setForm({
+      ...emptyForm(),
+      managerName: item.managerName || '',
+      email: item.ownerEmail || '',
+      phone: item.phone || '',
       name: item.name || '',
       categoryId: item.categoryId || 'mixed',
       fee: item.fee ?? 10,
@@ -114,6 +125,10 @@ export function AdminPlacesSection({ kind, isFirebaseConfigured }) {
       setError(`اسم ${label} مطلوب`)
       return
     }
+    if (!editing && (!form.email.trim() || !form.password || !form.phone.trim() || !form.managerName.trim())) {
+      setError('اسم المسؤول والإيميل والهاتف وكلمة المرور مطلوبة لإنشاء حساب الدخول')
+      return
+    }
     setSaving(true)
     setError('')
     setOk('')
@@ -129,9 +144,16 @@ export function AdminPlacesSection({ kind, isFirebaseConfigured }) {
         else await updateStore(editing.id, payload)
         setOk(`تم تحديث ${label}`)
       } else {
-        if (isMall) await createMall(payload)
-        else await createStore(payload)
-        setOk(`تم إضافة ${label}`)
+        await createManagedAccount({
+          name: form.managerName.trim(),
+          email: form.email.trim(),
+          password: form.password,
+          phone: form.phone.trim(),
+          role: isMall ? 'mall' : 'store',
+          businessName: payload.name,
+          placePatch: payload,
+        })
+        setOk(`تم إنشاء حساب ${label} — يمكنه الدخول بالإيميل وكلمة المرور لإضافة الأصناف والصور`)
       }
       setShowForm(false)
       await load()
@@ -142,13 +164,21 @@ export function AdminPlacesSection({ kind, isFirebaseConfigured }) {
     }
   }
 
-  const onDelete = async (id) => {
+  const onDelete = async (item) => {
     if (!window.confirm(`هل تريد حذف هذا ${label}؟`)) return
     setError('')
     try {
       if (isFirebaseConfigured) {
-        if (isMall) await deleteMall(id)
-        else await deleteStore(id)
+        if (item.ownerId) {
+          await deleteManagedAccountFully(item.ownerId, {
+            mallId: isMall ? item.id : '',
+            storeId: isMall ? '' : item.id,
+          })
+        } else if (isMall) {
+          await deleteMall(item.id)
+        } else {
+          await deleteStore(item.id)
+        }
       }
       setOk(`تم حذف ${label}`)
       await load()
@@ -161,7 +191,7 @@ export function AdminPlacesSection({ kind, isFirebaseConfigured }) {
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
         <p className="page-sub" style={{ margin: 0 }}>
-          إضافة وإدارة {labelPlural} — تظهر للعملاء في قسم {labelPlural}
+          إنشاء حساب {label} بإيميل وكلمة مرور — صاحب الحساب يدخل لوحة التحكم ويضيف الأصناف والصور
         </p>
         <button type="button" className="btn btn-primary" onClick={openCreate}>
           + {label} جديد
@@ -171,8 +201,48 @@ export function AdminPlacesSection({ kind, isFirebaseConfigured }) {
       {showForm && (
         <form className="card" style={{ padding: 16, marginBottom: 14 }} onSubmit={onSave}>
           <h3 style={{ marginTop: 0 }}>{editing ? `تعديل ${label}` : `إضافة ${label}`}</h3>
+          {!editing && (
+            <>
+              <div className="field">
+                <label>اسم المسؤول</label>
+                <input
+                  value={form.managerName}
+                  onChange={(e) => setForm({ ...form, managerName: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="field">
+                <label>الإيميل (تسجيل الدخول)</label>
+                <input
+                  type="email"
+                  value={form.email}
+                  onChange={(e) => setForm({ ...form, email: e.target.value })}
+                  required
+                  dir="ltr"
+                />
+              </div>
+              <div className="field">
+                <label>رقم الهاتف</label>
+                <input
+                  value={form.phone}
+                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="field">
+                <label>كلمة المرور المؤقتة</label>
+                <input
+                  type="text"
+                  value={form.password}
+                  onChange={(e) => setForm({ ...form, password: e.target.value })}
+                  required
+                  minLength={6}
+                />
+              </div>
+            </>
+          )}
           <div className="field">
-            <label>الاسم</label>
+            <label>اسم {label}</label>
             <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
           </div>
           <div className="field">
@@ -256,14 +326,33 @@ export function AdminPlacesSection({ kind, isFirebaseConfigured }) {
               <div className="muted">
                 {item.category || '—'}
                 {item.rating != null ? ` · ⭐ ${item.rating}` : ''}
+                {item.ownerId ? ' · له حساب دخول' : ' · بدون حساب دخول'}
               </div>
             </div>
             <div style={{ textAlign: 'left', display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <StatusBadge status="active" />
+              <StatusBadge status={item.active === false ? 'paused' : 'active'} />
               <button type="button" className="btn btn-outline" onClick={() => openEdit(item)}>
                 تعديل
               </button>
-              <button type="button" className="btn btn-ghost" onClick={() => onDelete(item.id)}>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={async () => {
+                  if (!isFirebaseConfigured) return
+                  try {
+                    const next = item.active === false
+                    if (isMall) await updateMall(item.id, { active: next })
+                    else await updateStore(item.id, { active: next })
+                    setOk(next ? `تم تشغيل ${label}` : `تم إيقاف ${label}`)
+                    await load()
+                  } catch (err) {
+                    setError(err.message || 'فشل تغيير الحالة')
+                  }
+                }}
+              >
+                {item.active === false ? 'تشغيل' : 'إيقاف'}
+              </button>
+              <button type="button" className="btn btn-ghost" onClick={() => onDelete(item)}>
                 حذف
               </button>
             </div>

@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { useAuth } from '../context/AuthContext'
+import { labelForRole, themeClassForRole, useAuth } from '../context/AuthContext'
 import { FiBell, FiPackage, FiCreditCard, FiStar, FiDollarSign } from 'react-icons/fi'
 import { GiChefToque } from 'react-icons/gi'
 
@@ -27,9 +27,18 @@ function MerchantLogo({ size = 'sm' }) {
   )
 }
 
+const PLACE_OWNER_FALLBACK = {
+  restaurant: 'صاحب المطعم',
+  mall: 'صاحب المول',
+  store: 'صاحب المتجر',
+}
+
 export default function MerchantLayout() {
-  const { user, logout } = useAuth()
+  const { user } = useAuth()
   const navigate = useNavigate()
+  const roleLabel = labelForRole(user?.role)
+  const ownerFallback = PLACE_OWNER_FALLBACK[user?.role] || PLACE_OWNER_FALLBACK.restaurant
+  const themeClass = themeClassForRole(user?.role)
 
   const links = [
     { to: '/merchant', label: 'الطلبات', icon: FiPackage, end: true },
@@ -40,7 +49,7 @@ export default function MerchantLayout() {
   ]
 
   return (
-    <div className="min-h-screen flex flex-col bg-[var(--bg)]">    
+    <div className={`min-h-screen flex flex-col bg-[var(--bg)]${themeClass}`}>    
       <div className="h-16 flex items-center justify-between px-4 border-b border-[var(--border)] bg-white sticky top-0 z-10">
           <MerchantLogo />
         <button
@@ -92,8 +101,8 @@ export default function MerchantLayout() {
               {(user?.name || 'أ')[0]}
             </div>
             <div className="hidden md:block leading-tight">
-              <p className="text-sm font-semibold text-[var(--text)]">{user?.name || 'صاحب المطعم'}</p>
-              <p className="text-xs text-[var(--muted)]">مطعم</p>
+              <p className="text-sm font-semibold text-[var(--text)]">{user?.businessName || user?.name || ownerFallback}</p>
+              <p className="text-xs text-[var(--muted)]">{roleLabel}</p>
             </div>
           </div>
         </aside>

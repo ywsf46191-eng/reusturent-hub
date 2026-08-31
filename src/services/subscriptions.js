@@ -277,13 +277,19 @@ export async function renewSubscription(subscriptionId, { days = 30 } = {}) {
 }
 
 export async function getSubscriptionForRestaurant(restaurantId) {
+  if (!restaurantId) return null
   const db = requireDb()
-  const q = query(
-    collection(db, 'subscriptions'),
-    where('restaurantId', '==', restaurantId)
-  )
-  const snap = await getDocs(q)
-  if (snap.empty) return null
-  const d = snap.docs[0]
-  return { id: d.id, ...d.data() }
+  const queries = [
+    query(collection(db, 'subscriptions'), where('restaurantId', '==', restaurantId)),
+    query(collection(db, 'subscriptions'), where('mallId', '==', restaurantId)),
+    query(collection(db, 'subscriptions'), where('storeId', '==', restaurantId)),
+  ]
+  for (const q of queries) {
+    const snap = await getDocs(q)
+    if (!snap.empty) {
+      const d = snap.docs[0]
+      return { id: d.id, ...d.data() }
+    }
+  }
+  return null
 }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { FiBell, FiMenu, FiX } from 'react-icons/fi'
-import { useAuth } from '../context/AuthContext'
+import { labelForRole, themeClassForRole, useAuth } from '../context/AuthContext'
 import { IconBox, Logo } from '../components/ui'
 import { FloatingCartButton } from '../components/FloatingCartButton'
 import { AnimatedBackground } from '../components/AnimatedBackground'
@@ -95,6 +95,7 @@ export function CustomerLayout() {
   const location = useLocation()
   const sidebar = useSidebar()
   const [cartOpen, setCartOpen] = useState(false)
+  const [cartSent, setCartSent] = useState(false)
   const isMalls =
     location.pathname.startsWith('/app/malls') ||
     location.pathname.startsWith('/app/mall/')
@@ -125,6 +126,7 @@ export function CustomerLayout() {
       navigate('/app', { replace: true })
     }
     setCartOpen(false)
+    setCartSent(false)
   }, [location.pathname, navigate])
 
   return (
@@ -160,14 +162,29 @@ export function CustomerLayout() {
           <Outlet />
         </div>
       </main>
-      <FloatingCartButton onOpen={() => setCartOpen(true)} />
+      <FloatingCartButton
+        onOpen={() => {
+          setCartSent(false)
+          setCartOpen(true)
+        }}
+      />
       <Modal
         open={cartOpen}
-        onClose={() => setCartOpen(false)}
-        title={'\u0627\u0644\u0633\u0644\u0629'}
+        onClose={() => {
+          setCartOpen(false)
+          setCartSent(false)
+        }}
+        title={cartSent ? 'تم الإرسال' : '\u0627\u0644\u0633\u0644\u0629'}
         className="cart-modal"
       >
-        <CartPage inModal onClose={() => setCartOpen(false)} />
+        <CartPage
+          inModal
+          onClose={() => {
+            setCartOpen(false)
+            setCartSent(false)
+          }}
+          onOrderSent={() => setCartSent(true)}
+        />
       </Modal>
       <button
         type="button"
@@ -193,6 +210,8 @@ function PortalLayout({ links, roleLabel, className }) {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
   const sidebar = useSidebar()
+  const resolvedLabel = roleLabel || labelForRole(user?.role)
+  const themeClass = themeClassForRole(user?.role)
 
   const handleLogout = async () => {
     await logout()
@@ -200,7 +219,7 @@ function PortalLayout({ links, roleLabel, className }) {
   }
 
   return (
-    <div className={`app-shell ${className}${sidebar.shellClass}`}>
+    <div className={`app-shell ${className}${themeClass}${sidebar.shellClass}`}>
       <main className="main">
         <div className="topbar">
           <div className="icon-row">
@@ -232,7 +251,7 @@ function PortalLayout({ links, roleLabel, className }) {
         <SidebarPanel
           links={links}
           user={user}
-          roleLabel={roleLabel}
+          roleLabel={resolvedLabel}
           onLogout={handleLogout}
           onNavigate={sidebar.closeIfMobile}
         />
@@ -245,7 +264,6 @@ export function RestaurantLayout() {
   return (
     <PortalLayout
       className="restaurant"
-      roleLabel="مطعم"
       links={[
         { to: '/restaurant', label: 'الطلبات', icon: NavIcons.cart, end: true },
         { to: '/restaurant/menu', label: 'القائمة', icon: NavIcons.restaurants },

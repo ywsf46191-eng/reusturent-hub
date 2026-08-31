@@ -40,17 +40,15 @@ export default function RegisterPage() {
     setLoading(true)
     try {
       const profile = await loginWithGoogle({ createIfMissing: true })
+      if (!profile) return
       navigate(pathForRole(profile?.role || 'customer'))
     } catch (err) {
       const code = err?.code || ''
-      if (code.includes('popup-closed')) {
-        setError('تم إغلاق نافذة التسجيل')
-      } else if (code.includes('account-exists')) {
+      if (code.includes('account-exists')) {
         setError('هذا الإيميل مرتبط بطريقة دخول أخرى')
       } else {
         setError(err.message || 'فشل التسجيل عبر Google')
       }
-    } finally {
       setLoading(false)
     }
   }

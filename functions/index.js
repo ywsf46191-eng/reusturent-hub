@@ -23,21 +23,60 @@ async function assertAdmin(request) {
   }
 }
 
-export const createManagedAccount = onCall(async (request) => {
+const callableOptions = { cors: true }
+
+async function deleteAuthUsers({ uid, email }) {
+  const ids = new Set()
+  if (uid) ids.add(String(uid))
+  const normalizedEmail = String(email || '').trim().toLowerCase()
+  if (normalizedEmail) {
+    try {
+      const rec = await auth.getUserByEmail(normalizedEmail)
+      ids.add(rec.uid)
+    } catch (err) {
+      if (err.code !== 'auth/user-not-found' && err.code !== 'user-not-found') throw err
+    }
+  }
+  for (const id of ids) {
+    try {
+      await auth.deleteUser(id)
+    } catch (err) {
+      if (err.code !== 'auth/user-not-found' && err.code !== 'user-not-found') throw err
+    }
+  }
+}
+
+async function createAuthUser({ email, password, displayName, phoneNumber }) {
+  try {
+    return await auth.createUser({ email, password, displayName, phoneNumber })
+  } catch (err) {
+    if (err.code !== 'auth/email-already-exists' && err.code !== 'email-already-exists') throw err
+    const existing = await auth.getUserByEmail(email)
+    const userSnap = await db.collection('users').doc(existing.uid).get()
+    if (userSnap.exists) {
+      throw new HttpsError('already-exists', 'هذا الإيميل مستخدم مسبقاً')
+    }
+    await auth.deleteUser(existing.uid)
+    return auth.createUser({ email, password, displayName, phoneNumber })
+  }
+}
+
+export const createManagedAccount = onCall(callableOptions, async (request) => {
   await assertAdmin(request)
 
-  const { name, email, password, phone, role, businessName = '' } = request.data || {}
+  const { name, email, password, phone, role, businessName = '', placePatch = {} } = request.data || {}
 
   if (!name || !email || !password || !phone || !role) {
     throw new HttpsError('invalid-argument', 'جميع الحقول مطلوبة')
   }
 
-  if (role !== 'restaurant' && role !== 'delivery') {
+  if (!['restaurant', 'delivery', 'mall', 'store'].includes(role)) {
     throw new HttpsError('invalid-argument', 'الدور غير صالح')
   }
 
-  const userRecord = await auth.createUser({
-    email: String(email).trim().toLowerCase(),
+  const normalizedEmail = String(email).trim().toLowerCase()
+  const userRecord = await createAuthUser({
+    email: normalizedEmail,
     password: String(password),
     displayName: name,
     phoneNumber: phone.startsWith('+') ? phone : undefined,
@@ -45,7 +84,7 @@ export const createManagedAccount = onCall(async (request) => {
 
   const profile = {
     name,
-    email: String(email).trim().toLowerCase(),
+    email: normalizedEmail,
     phone,
     role,
     businessName,
@@ -58,28 +97,37 @@ export const createManagedAccount = onCall(async (request) => {
     status: 'active',
   }
 
-  if (role === 'restaurant') {
-    const restaurantRef = db.collection('restaurants').doc()
-    await restaurantRef.set({
+  if (role === 'restaurant' || role === 'mall' || role === 'store') {
+    const collectionName = role === 'restaurant' ? 'restaurants' : role === 'mall' ? 'malls' : 'stores'
+    const placeRef = db.collection(collectionName).doc()
+    await placeRef.set({
       name: businessName || name,
       ownerId: userRecord.uid,
-      category: 'متنوع',
-      categoryId: 'mixed',
-      rating: 5,
-      time: '30-45 دقيقة',
-      fee: 10,
-      minOrder: 50,
-      badge: null,
-      image: '',
+      category: placePatch.category || (role === 'mall' ? 'مول تجاري' : role === 'store' ? 'متجر' : 'متنوع'),
+      categoryId: placePatch.categoryId || 'mixed',
+      cuisineType: role === 'restaurant' ? 'mixed' : undefined,
+      rating: placePatch.rating ?? 4.5,
+      time: placePatch.time || '30-45 دقيقة',
+      fee: placePatch.fee ?? 10,
+      minOrder: placePatch.minOrder ?? 50,
+      badge: role === 'restaurant' ? null : undefined,
+      image: placePatch.image || '',
+      logoUrl: placePatch.logoUrl || '',
       active: true,
       createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
     })
-    profile.restaurantId = restaurantRef.id
+    profile.restaurantId = placeRef.id
+    if (role === 'mall') profile.mallId = placeRef.id
+    if (role === 'store') profile.storeId = placeRef.id
 
     await db.collection('subscriptions').add({
-      restaurantId: restaurantRef.id,
+      restaurantId: role === 'restaurant' ? placeRef.id : null,
+      mallId: role === 'mall' ? placeRef.id : null,
+      storeId: role === 'store' ? placeRef.id : null,
+      userId: userRecord.uid,
       name: businessName || name,
-      type: 'restaurant',
+      type: role,
       renew: 'بعد شهر',
       status: 'active',
       endsAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
@@ -110,10 +158,12 @@ export const createManagedAccount = onCall(async (request) => {
     email: profile.email,
     role,
     restaurantId: profile.restaurantId || null,
+    mallId: profile.mallId || null,
+    storeId: profile.storeId || null,
   }
 })
 
-export const seedInitialData = onCall(async (request) => {
+export const seedInitialData = onCall(callableOptions, async (request) => {
   await assertAdmin(request)
 
   const restaurants = [
@@ -175,61 +225,89 @@ async function deleteByField(col, field, value) {
   await Promise.all(snap.docs.map((d) => d.ref.delete()))
 }
 
-export const deleteManagedAccount = onCall(async (request) => {
+export const deleteManagedAccount = onCall(callableOptions, async (request) => {
   await assertAdmin(request)
-  const uid = String(request.data?.uid || '')
-  if (!uid) throw new HttpsError('invalid-argument', 'معرف المستخدم مطلوب')
-  if (uid === request.auth.uid) {
+  let uid = String(request.data?.uid || '')
+  const requestedEmail = String(request.data?.email || '').trim().toLowerCase()
+  if (!uid && !requestedEmail) {
+    throw new HttpsError('invalid-argument', 'معرف المستخدم أو الإيميل مطلوب')
+  }
+  if (uid && uid === request.auth.uid) {
     throw new HttpsError('failed-precondition', 'لا يمكن حذف حسابك الحالي')
   }
 
-  const userRef = db.collection('users').doc(uid)
-  const userSnap = await userRef.get()
-  const data = userSnap.exists ? userSnap.data() : {}
-
-  let email = String(data.email || '').trim().toLowerCase()
-  if (!email) {
+  if (!uid && requestedEmail) {
     try {
-      const rec = await auth.getUser(uid)
-      email = String(rec.email || '').trim().toLowerCase()
+      uid = (await auth.getUserByEmail(requestedEmail)).uid
+    } catch {
+      const emailDoc = await db.collection('accountEmails').doc(requestedEmail).get()
+      uid = String(emailDoc.data()?.uid || '')
+    }
+  }
+
+  let data = {}
+  if (uid) {
+    const userSnap = await db.collection('users').doc(uid).get()
+    if (userSnap.exists) data = userSnap.data() || {}
+  }
+
+  let email = String(data.email || requestedEmail || '').trim().toLowerCase()
+  if (!email && uid) {
+    try {
+      email = String((await auth.getUser(uid)).email || '').trim().toLowerCase()
     } catch {
       /* Auth user may already be gone */
     }
   }
 
   let restaurantId = data.restaurantId || ''
-  if (!restaurantId) {
+  let mallId = data.mallId || ''
+  let storeId = data.storeId || ''
+  if (uid && !restaurantId) {
     const owned = await db.collection('restaurants').where('ownerId', '==', uid).get()
     if (!owned.empty) restaurantId = owned.docs[0].id
   }
-
-  if (restaurantId) {
-    await deleteByField('subscriptions', 'restaurantId', restaurantId)
-    await deleteByField('menuItems', 'restaurantId', restaurantId)
-    await deleteByField('menuCategories', 'restaurantId', restaurantId)
-    await deleteByField('orders', 'restaurantId', restaurantId)
-    await deleteByField('reviews', 'restaurantId', restaurantId)
-    await db.collection('restaurants').doc(restaurantId).delete().catch(() => {})
+  if (uid && !mallId) {
+    const owned = await db.collection('malls').where('ownerId', '==', uid).get()
+    if (!owned.empty) mallId = owned.docs[0].id
+  }
+  if (uid && !storeId) {
+    const owned = await db.collection('stores').where('ownerId', '==', uid).get()
+    if (!owned.empty) storeId = owned.docs[0].id
   }
 
-  await deleteByField('orders', 'customerId', uid)
-  await deleteByField('reviews', 'customerId', uid)
-  await deleteByField('notifications', 'userId', uid)
+  const placeIds = [...new Set([restaurantId, mallId, storeId].filter(Boolean))]
+  for (const placeId of placeIds) {
+    await deleteByField('subscriptions', 'restaurantId', placeId)
+    await deleteByField('subscriptions', 'mallId', placeId)
+    await deleteByField('subscriptions', 'storeId', placeId)
+    await deleteByField('menuItems', 'restaurantId', placeId)
+    await deleteByField('menuCategories', 'restaurantId', placeId)
+    await deleteByField('mallItems', 'mallId', placeId)
+    await deleteByField('storeItems', 'storeId', placeId)
+    await deleteByField('orders', 'restaurantId', placeId)
+    await deleteByField('reviews', 'restaurantId', placeId)
+    await db.collection('restaurants').doc(placeId).delete().catch(() => {})
+    await db.collection('malls').doc(placeId).delete().catch(() => {})
+    await db.collection('stores').doc(placeId).delete().catch(() => {})
+  }
 
+  if (uid) {
+    await deleteByField('orders', 'customerId', uid)
+    await deleteByField('reviews', 'customerId', uid)
+    await deleteByField('notifications', 'userId', uid)
+    await deleteByField('subscriptions', 'userId', uid)
+    await deleteByField('accountEmails', 'uid', uid)
+    await db.collection('wallets').doc(uid).delete().catch(() => {})
+    await db.collection('users').doc(uid).delete().catch(() => {})
+  }
   if (email) {
     await db.collection('accountEmails').doc(email).delete().catch(() => {})
   }
-  await deleteByField('accountEmails', 'uid', uid)
-  await db.collection('wallets').doc(uid).delete().catch(() => {})
-  await userRef.delete().catch(() => {})
 
-  try {
-    await auth.deleteUser(uid)
-  } catch {
-    // Auth user may already be gone
-  }
+  await deleteAuthUsers({ uid, email })
 
-  return { ok: true, uid }
+  return { ok: true, uid, email }
 })
 
 export const onOrderCreated = onDocumentCreated('orders/{orderId}', async (event) => {

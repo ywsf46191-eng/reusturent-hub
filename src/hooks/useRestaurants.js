@@ -69,7 +69,7 @@ export function useRestaurants() {
     return subscribeRestaurants((data) => {
       setItems(mapRestaurantRows(data))
       setLoading(false)
-    })
+    }, { publicListing: true })
   }, [isFirebaseConfigured])
 
   return { items, loading }

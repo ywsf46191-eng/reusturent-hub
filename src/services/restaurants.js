@@ -154,8 +154,9 @@ export function prefetchRestaurants() {
 
   restaurantsInflight = listRestaurants()
     .then((rows) => {
-      setRestaurantsCache(rows)
-      return rows
+      const visible = preferOwnedPlaceDuplicates(rows)
+      setRestaurantsCache(visible)
+      return visible
     })
     .catch(() => getRestaurantsCache() || [])
     .finally(() => {
@@ -165,7 +166,32 @@ export function prefetchRestaurants() {
   return restaurantsInflight
 }
 
-export function subscribeRestaurants(callback) {
+export function placeNameKey(name) {
+  return String(name || '').trim().toLowerCase()
+}
+
+/** يخفي النسخ بدون صاحب إذا وُجد مطعم بنفس الاسم مربوط بحساب */
+export function preferOwnedPlaceDuplicates(rows) {
+  const groups = new Map()
+  const leftover = []
+  for (const row of rows || []) {
+    const key = placeNameKey(row.name)
+    if (!key) {
+      leftover.push(row)
+      continue
+    }
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key).push(row)
+  }
+  const unique = [...leftover]
+  for (const list of groups.values()) {
+    const owned = list.filter((row) => row.ownerId)
+    unique.push(...(owned.length ? owned : [list[0]]))
+  }
+  return unique
+}
+
+export function subscribeRestaurants(callback, { publicListing = false } = {}) {
   if (!isFirebaseConfigured) {
     callback([])
     return () => {}
@@ -186,8 +212,9 @@ export function subscribeRestaurants(callback) {
     collection(db, 'restaurants'),
     (snap) => {
       const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
-      setRestaurantsCache(rows)
-      callback(rows)
+      const visible = publicListing ? preferOwnedPlaceDuplicates(rows) : rows
+      setRestaurantsCache(visible)
+      callback(visible)
     },
     () => {
       /* أبقِ آخر لقطة ناجحة بدل إعادة كاش قديم بعد حذف */
@@ -240,6 +267,30 @@ export function clearRestaurantsCache() {
   } catch {
     /* ignore */
   }
+}
+
+export async function hideUnownedNameDuplicates() {
+  const rows = await listRestaurants()
+  const byName = new Map()
+  for (const row of rows) {
+    const key = placeNameKey(row.name)
+    if (!key) continue
+    if (!byName.has(key)) byName.set(key, [])
+    byName.get(key).push(row)
+  }
+
+  const toHide = []
+  for (const group of byName.values()) {
+    if (group.length < 2) continue
+    if (!group.some((row) => row.ownerId)) continue
+    for (const row of group) {
+      if (!row.ownerId && row.active !== false) toHide.push(row)
+    }
+  }
+
+  await Promise.all(toHide.map((row) => updateRestaurant(row.id, { active: false })))
+  if (toHide.length) clearRestaurantsCache()
+  return toHide.length
 }
 
 export async function deleteRestaurant(restaurantId) {

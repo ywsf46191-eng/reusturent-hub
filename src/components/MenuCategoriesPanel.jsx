@@ -1,8 +1,27 @@
 import { useState } from 'react'
+import { useAuth } from '../context/AuthContext'
 import {
   createMenuCategory,
   deleteMenuCategory,
 } from '../services/menuCategories.js'
+
+const PLACE_NOUN = {
+  restaurant: 'المطعم',
+  mall: 'المول',
+  store: 'المتجر',
+}
+
+const PLACE_UNLINKED = {
+  restaurant: 'الحساب غير مربوط بمطعم — سجّل الخروج ثم ادخل من جديد',
+  mall: 'الحساب غير مربوط بمول — سجّل الخروج ثم ادخل من جديد',
+  store: 'الحساب غير مربوط بمتجر — سجّل الخروج ثم ادخل من جديد',
+}
+
+const PLACE_HINT = {
+  restaurant: 'مثال: مشويات، مشروبات، حلويات...',
+  mall: 'مثال: أزياء، إلكترونيات، منظفات...',
+  store: 'مثال: أساسيات، طازج، عروض...',
+}
 
 export function MenuCategoriesPanel({
   restaurantId,
@@ -11,12 +30,22 @@ export function MenuCategoriesPanel({
   onMessage,
   compact = false,
 }) {
+  const { user } = useAuth()
+  const placeNoun = PLACE_NOUN[user?.role] || 'المكان'
+  const hint = PLACE_HINT[user?.role] || 'مثال: قسم 1، قسم 2...'
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
 
   const onAdd = async (e) => {
     e.preventDefault()
-    if (!restaurantId) return
+    if (!restaurantId) {
+      onMessage?.(PLACE_UNLINKED[user?.role] || 'الحساب غير مربوط بمكان — سجّل الخروج ثم ادخل من جديد')
+      return
+    }
+    if (!name.trim()) {
+      onMessage?.('اكتب اسم القسم أولاً ثم اضغط «قسم جديد»')
+      return
+    }
     setBusy(true)
     onMessage?.('')
     try {
@@ -57,21 +86,23 @@ export function MenuCategoriesPanel({
     <div className={wrapClass} style={wrapStyle}>
       <h3 style={{ marginTop: 0, marginBottom: 8 }}>أقسام القائمة</h3>
       <p className="muted" style={{ marginTop: 0, marginBottom: 12, fontSize: 14 }}>
-        أضف الأقسام التي تناسب مطعمك — ثم ضع الأصناف داخل كل قسم
+        أضف الأقسام التي تناسب {placeNoun} — ثم ضع الأصناف داخل كل قسم
       </p>
 
       <form
+        className="field-framed"
         onSubmit={onAdd}
-        style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}
+        style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}
       >
         <input
+          className="input-framed"
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="مثال: مشويات، مشروبات، حلويات..."
-          style={{ flex: '1 1 200px' }}
+          placeholder={hint}
+          style={{ flex: '1 1 200px', width: 'auto' }}
           disabled={busy || !restaurantId}
         />
-        <button type="submit" className="btn btn-primary" disabled={busy || !name.trim() || !restaurantId}>
+        <button type="submit" className="btn btn-primary" disabled={busy}>
           + قسم جديد
         </button>
       </form>

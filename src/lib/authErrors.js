@@ -31,6 +31,11 @@ export function formatAuthError(err, fallback = 'حدث خطأ غير متوقع
   if (code.includes('too-many-requests')) {
     return new Error('محاولات كثيرة — انتظر قليلاً ثم أعد المحاولة')
   }
+  if (code.includes('unauthorized-domain') || msg.includes('unauthorized-domain')) {
+    return new Error(
+      'هذا الرابط غير مسموح في Firebase — من Console → Authentication → Settings → Authorized domains أضف النطاق الحالي (مثلاً localhost أو restaurant-hub.web.app)'
+    )
+  }
   if (code.includes('permission-denied') || msg.includes('insufficient permissions')) {
     return new Error(
       'صلاحيات Firebase غير كافية — انشر قواعد Firestore المحدّثة ثم أعد المحاولة'

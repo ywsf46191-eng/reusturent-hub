@@ -1,21 +1,68 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { FiCreditCard, FiUpload, FiSave, FiImage } from 'react-icons/fi'
 import { useAuth } from '../../../context/AuthContext'
 import { CATEGORIES, RESTAURANTS } from '../../../data/mock'
 import { useOwnedRestaurantId } from '../../../hooks/useOwnedRestaurantId'
 import {
   emptyPaymentInfo,
-  getRestaurant,
-  getRestaurantByOwner,
   loadLocalPaymentInfo,
   normalizePaymentInfo,
   saveLocalPaymentInfo,
-  updateRestaurant,
-  updateRestaurantPaymentInfo,
 } from '../../../services/restaurants'
+import { resolvePlace, updatePlace } from '../../../services/places'
 import { uploadRestaurantAsset } from '../../../services/firestore'
 
 const CUISINE_OPTIONS = CATEGORIES.filter((c) => c.id !== 'all')
+
+const MALL_TYPE_OPTIONS = [
+  { id: 'fashion', name: 'أزياء' },
+  { id: 'tools', name: 'أدوات' },
+  { id: 'perfumes', name: 'عطور' },
+  { id: 'veterinary', name: 'بيطري' },
+  { id: 'mixed', name: 'متنوع' },
+]
+
+const STORE_TYPE_OPTIONS = [
+  { id: 'grocery', name: 'بقالة' },
+  { id: 'vegetables', name: 'خضار' },
+  { id: 'bakery', name: 'مخبز' },
+  { id: 'drinks', name: 'مشروبات' },
+  { id: 'mixed', name: 'متنوع' },
+]
+
+function placeCopy(role) {
+  if (role === 'mall') {
+    return {
+      noun: 'المول',
+      categoryLabel: 'تصنيف المول',
+      options: MALL_TYPE_OPTIONS,
+      defaultId: 'mixed',
+      logoLabel: 'شعار المول',
+      logoHint: 'اضغط لرفع شعار المول',
+      missing: 'لا يوجد مول مرتبط بالحساب',
+    }
+  }
+  if (role === 'store') {
+    return {
+      noun: 'المتجر',
+      categoryLabel: 'تصنيف المتجر',
+      options: STORE_TYPE_OPTIONS,
+      defaultId: 'mixed',
+      logoLabel: 'شعار المتجر',
+      logoHint: 'اضغط لرفع شعار المتجر',
+      missing: 'لا يوجد متجر مرتبط بالحساب',
+    }
+  }
+  return {
+    noun: 'المطعم',
+    categoryLabel: 'نوع المطبخ',
+    options: CUISINE_OPTIONS,
+    defaultId: 'eastern',
+    logoLabel: 'شعار المطعم',
+    logoHint: 'اضغط لرفع شعار المطعم',
+    missing: 'لا يوجد مطعم مرتبط بالحساب',
+  }
+}
 
 const METHOD_META = [
   { id: 'transfer', enableKey: 'enableTransfer', title: 'التحويل البنكي' },
@@ -25,9 +72,10 @@ const METHOD_META = [
 
 export default function PaymentSettingsPage() {
   const { user, isFirebaseConfigured } = useAuth()
+  const copy = useMemo(() => placeCopy(user?.role), [user?.role])
   const ownedRestaurantId = useOwnedRestaurantId(user)
   const [restaurantId, setRestaurantId] = useState(ownedRestaurantId || '')
-  const [cuisineType, setCuisineType] = useState('eastern')
+  const [categoryId, setCategoryId] = useState(copy.defaultId)
   const [form, setForm] = useState(emptyPaymentInfo())
   const [barcodeFiles, setBarcodeFiles] = useState({})
   const [logoFile, setLogoFile] = useState(null)
@@ -55,23 +103,19 @@ export default function PaymentSettingsPage() {
           const mock = RESTAURANTS.find((r) => r.id === id)
           const info = local || normalizePaymentInfo(mock?.paymentInfo || emptyPaymentInfo())
           setForm(info)
-          setCuisineType(mock?.cuisineType || mock?.categoryId || 'eastern')
+          const localCat = mock?.categoryId || mock?.cuisineType || copy.defaultId
+          setCategoryId(copy.options.some((o) => o.id === localCat) ? localCat : copy.defaultId)
           setLogoPreview(mock?.logoUrl || '')
           return
         }
 
-        const id = ownedRestaurantId || user?.restaurantId
-        let restaurant = null
-        if (id) {
-          restaurant = await getRestaurant(id)
-        } else if (user?.uid) {
-          restaurant = await getRestaurantByOwner(user.uid)
-        }
+        const id = ownedRestaurantId || user?.restaurantId || user?.mallId || user?.storeId
+        const restaurant = id ? await resolvePlace(id) : null
 
         if (cancelled) return
 
         if (!restaurant) {
-          setError('لم يتم العثور على مطعم مرتبط بحسابك')
+          setError('لم يتم العثور على منشأة مرتبطة بحسابك')
           setRestaurantId('')
           return
         }
@@ -79,7 +123,8 @@ export default function PaymentSettingsPage() {
         setRestaurantId(restaurant.id)
         setForm(normalizePaymentInfo(restaurant.paymentInfo || emptyPaymentInfo()))
         setLogoPreview(restaurant.logoUrl || '')
-        setCuisineType(restaurant.cuisineType || restaurant.categoryId || 'eastern')
+        const currentCat = restaurant.categoryId || restaurant.cuisineType || copy.defaultId
+        setCategoryId(copy.options.some((o) => o.id === currentCat) ? currentCat : copy.defaultId)
       } catch (err) {
         if (!cancelled) setError(err.message || 'تعذر تحميل بيانات الدفع')
       } finally {
@@ -91,7 +136,7 @@ export default function PaymentSettingsPage() {
     return () => {
       cancelled = true
     }
-  }, [user, isFirebaseConfigured, ownedRestaurantId])
+  }, [user, isFirebaseConfigured, ownedRestaurantId, copy])
 
   const updateEnable = (key, value) => {
     setForm((prev) => ({ ...prev, [key]: value }))
@@ -139,21 +184,34 @@ export default function PaymentSettingsPage() {
     setError('')
 
     if (!restaurantId) {
-      setError('لا يوجد مطعم مرتبط بالحساب')
+      setError(copy.missing)
       return
     }
 
     setSaving(true)
     try {
+      const uploadOrKeep = async (methodId, currentUrl) => {
+        try {
+          return await resolveBarcodeUrl(methodId, currentUrl)
+        } catch (err) {
+          if (!currentUrl) throw err
+          return currentUrl
+        }
+      }
       const [transferBarcode, jawwalBarcode, palpayBarcode] = await Promise.all([
-        resolveBarcodeUrl('transfer', form.transfer.barcodeUrl),
-        resolveBarcodeUrl('jawwal', form.jawwal.barcodeUrl),
-        resolveBarcodeUrl('palpay', form.palpay.barcodeUrl),
+        uploadOrKeep('transfer', form.transfer.barcodeUrl),
+        uploadOrKeep('jawwal', form.jawwal.barcodeUrl),
+        uploadOrKeep('palpay', form.palpay.barcodeUrl),
       ])
 
       let logoUrl = logoPreview.startsWith('http') ? logoPreview : ''
+      let imageWarning = ''
       if (logoFile && isFirebaseConfigured) {
-        logoUrl = await uploadRestaurantAsset(restaurantId, logoFile)
+        try {
+          logoUrl = await uploadRestaurantAsset(restaurantId, logoFile)
+        } catch (err) {
+          imageWarning = err.message || 'تعذر رفع الشعار'
+        }
       } else if (logoFile && logoPreview) {
         logoUrl = logoPreview
       }
@@ -179,15 +237,18 @@ export default function PaymentSettingsPage() {
         },
       })
 
+      const selected = copy.options.find((c) => c.id === categoryId)
+      const categoryPatch = {
+        categoryId,
+        category: selected?.name || '',
+        ...(user?.role === 'restaurant' ? { cuisineType: categoryId } : {}),
+      }
+
       if (!isFirebaseConfigured) {
         saveLocalPaymentInfo(restaurantId, paymentInfo)
         localStorage.setItem(
           `rh_cuisine_${restaurantId}`,
-          JSON.stringify({
-            cuisineType,
-            categoryId: cuisineType,
-            category: CUISINE_OPTIONS.find((c) => c.id === cuisineType)?.name || '',
-          })
+          JSON.stringify(categoryPatch)
         )
         setForm(paymentInfo)
         setBarcodeFiles({})
@@ -196,18 +257,17 @@ export default function PaymentSettingsPage() {
         return
       }
 
-      await updateRestaurantPaymentInfo(restaurantId, paymentInfo)
-      await updateRestaurant(restaurantId, {
-        cuisineType,
-        categoryId: cuisineType,
-        category: CUISINE_OPTIONS.find((c) => c.id === cuisineType)?.name || '',
+      await updatePlace(restaurantId, {
+        paymentInfo,
+        ...categoryPatch,
         ...(logoUrl ? { logoUrl } : {}),
       })
       setForm(paymentInfo)
       setBarcodeFiles({})
       setLogoFile(null)
       if (logoUrl) setLogoPreview(logoUrl)
-      setMessage('تم حفظ بيانات الدفع والشعار بنجاح')
+      setMessage(imageWarning ? `تم حفظ البيانات — ${imageWarning}` : 'تم حفظ بيانات الدفع والشعار بنجاح')
+      if (imageWarning) setError(imageWarning)
     } catch (err) {
       setError(err.message || 'فشل حفظ بيانات الدفع')
     } finally {
@@ -240,13 +300,13 @@ export default function PaymentSettingsPage() {
         className="bg-white border border-[var(--border)] rounded-[var(--radius)] p-4 sm:p-6 space-y-5 shadow-[var(--shadow)]"
       >
         <div>
-          <label className="block text-sm font-medium text-[var(--text)] mb-2">نوع المطبخ</label>
+          <label className="block text-sm font-medium text-[var(--text)] mb-2">{copy.categoryLabel}</label>
           <select
             className="w-full border border-[var(--border)] rounded-xl px-3 py-2.5 text-sm"
-            value={cuisineType}
-            onChange={(e) => setCuisineType(e.target.value)}
+            value={categoryId}
+            onChange={(e) => setCategoryId(e.target.value)}
           >
-            {CUISINE_OPTIONS.map((c) => (
+            {copy.options.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
@@ -255,7 +315,7 @@ export default function PaymentSettingsPage() {
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-[var(--text)] mb-2">شعار المطعم</label>
+          <label className="block text-sm font-medium text-[var(--text)] mb-2">{copy.logoLabel}</label>
           <div className="relative">
             <input
               type="file"
@@ -267,11 +327,11 @@ export default function PaymentSettingsPage() {
               {logoPreview ? (
                 <img
                   src={logoPreview}
-                  alt="شعار المطعم"
+                  alt={copy.logoLabel}
                   className="max-h-28 mx-auto rounded-lg object-contain"
                 />
               ) : (
-                <p className="text-sm text-[var(--muted)]">اضغط لرفع شعار المطعم</p>
+                <p className="text-sm text-[var(--muted)]">{copy.logoHint}</p>
               )}
             </div>
           </div>

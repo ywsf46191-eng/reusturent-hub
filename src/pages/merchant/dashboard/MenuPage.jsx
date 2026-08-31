@@ -133,6 +133,7 @@ export default function MenuPage() {
   const handleSave = async (payload) => {
     if (!isFirebaseConfigured) return;
     setSaving(true);
+    setMessage("");
     try {
       const savePayload = async (data) => {
         if (data.id) {
@@ -153,24 +154,23 @@ export default function MenuPage() {
 
       try {
         await savePayload(payload);
+        setMessage("تم حفظ الصنف بنجاح");
       } catch (err) {
-        if (
-          payload.imageFile &&
-          window.confirm(
-            `${err.message || "تعذر رفع الصورة"}\n\nهل تريد حفظ الصنف بدون صورة؟`
-          )
-        ) {
+        if (payload.imageFile) {
           await savePayload({
             ...payload,
             imageFile: null,
             skipImageOnUploadError: true,
           });
+          setMessage("تم حفظ الصنف بدون صورة — تعذر رفع الصورة، حاول مرة أخرى لاحقاً");
         } else {
           throw err;
         }
       }
       setIsModalOpen(false);
       setEditing(null);
+    } catch (err) {
+      setMessage(err.message || "فشل حفظ الصنف");
     } finally {
       setSaving(false);
     }
@@ -197,10 +197,22 @@ export default function MenuPage() {
         </div>
         <button
           onClick={() => {
+            if (!isFirebaseConfigured) {
+              setMessage("فعّل Firebase لإضافة الأصناف");
+              return;
+            }
+            if (!restaurantId) {
+              setMessage("الحساب غير مربوط بمطعم — سجّل الخروج ثم ادخل من جديد");
+              return;
+            }
+            if (!categories.length) {
+              setMessage("اكتب اسم قسم واضغط «قسم جديد» أولاً، ثم أضف الصنف");
+              return;
+            }
             setEditing(null);
             setIsModalOpen(true);
           }}
-          disabled={!isFirebaseConfigured || saving || categories.length === 0}
+          disabled={saving}
           className="order-2 sm:order-2 self-start inline-flex items-center gap-2 bg-[var(--orange)] hover:bg-[var(--orange-dark)] transition text-white text-sm font-medium px-4 py-2 rounded-full cursor-pointer disabled:opacity-60"
         >
           إضافة صنف

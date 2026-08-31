@@ -52,8 +52,8 @@ import {
 } from '../../components/icons'
 
 import { getSupportSettings, subscribeRestaurant } from '../../services/restaurants'
-import { getMall, listMallItems, subscribeMalls } from '../../services/malls'
-import { getStore, listStoreItems, subscribeStores } from '../../services/stores'
+import { getMall, subscribeMallItems, subscribeMalls } from '../../services/malls'
+import { getStore, subscribeStoreItems, subscribeStores } from '../../services/stores'
 
 import { subscribeMenuItems } from '../../services/menu'
 import { subscribeMenuCategories } from '../../services/menuCategories'
@@ -68,11 +68,14 @@ import {
   subscribeNotifications,
 } from '../../services/admin'
 
-function deriveCategories(items, restaurantCategories) {
-  if (!restaurantCategories?.length) return []
+const ALL_ITEMS_CATEGORY = { id: '__all__', name: 'الكل' }
 
-  const idsWithItems = new Set(items.map((item) => item.categoryId))
-  return restaurantCategories.filter((category) => idsWithItems.has(category.id))
+function deriveCategories(items, restaurantCategories) {
+  const idsWithItems = new Set(items.map((item) => item.categoryId).filter(Boolean))
+  const matched = (restaurantCategories || []).filter((category) => idsWithItems.has(category.id))
+  if (matched.length) return matched
+  if (items.length) return [ALL_ITEMS_CATEGORY]
+  return []
 }
 
 
@@ -92,6 +95,8 @@ function PlaceDetailPage({
   placeKey,
 
   onAddToCart,
+
+  emptyCategoriesText = 'لا توجد أقسام في قائمة هذا المكان بعد',
 
 }) {
 
@@ -118,11 +123,15 @@ function PlaceDetailPage({
 
 
 
-  const filtered = items.filter(
-
-    (item) => item[placeKey] === place.id && item.categoryId === cat
-
-  )
+  const showCategoryTabs = categories.length > 0 && categories[0].id !== ALL_ITEMS_CATEGORY.id
+  const showItems = items.length > 0 || categories.length > 0
+  const filtered = items.filter((item) => {
+    const belongs = !item[placeKey] || item[placeKey] === place.id
+    if (!belongs) return false
+    if (cat === ALL_ITEMS_CATEGORY.id) return true
+    if (!cat) return !showCategoryTabs
+    return item.categoryId === cat
+  })
 
 
 
@@ -166,7 +175,7 @@ function PlaceDetailPage({
 
 
 
-      {categories.length > 0 && (
+      {showCategoryTabs && (
       <div className="tabs">
 
         {categories.map((c) => (
@@ -192,11 +201,11 @@ function PlaceDetailPage({
 
 
 
-      {categories.length === 0 && (
-        <EmptyState text="لا توجد أقسام في قائمة هذا المطعم بعد" />
+      {!showItems && (
+        <EmptyState text={emptyCategoriesText} />
       )}
 
-      {categories.length > 0 && (
+      {showItems && (
       <div className="menu-grid">
 
         {filtered.map((item) => (
@@ -470,7 +479,7 @@ export function RestaurantMenuPage() {
 
     const unsubRestaurant = subscribeRestaurant(id, (found) => {
       setLoadingPlace(false)
-      if (found) {
+      if (found && found.active !== false) {
         setRestaurant(found)
         setMissing(false)
       } else {
@@ -524,6 +533,8 @@ export function RestaurantMenuPage() {
 
       placeKey="restaurantId"
 
+      emptyCategoriesText="لا توجد أقسام في قائمة هذا المطعم بعد"
+
       onAddToCart={(item) =>
 
         addToCart({
@@ -547,13 +558,11 @@ export function RestaurantMenuPage() {
 
 
 export function MallShopPage() {
-
   const { id } = useParams()
-
   const { addToCart, isFirebaseConfigured } = useAuth()
-
   const [mall, setMall] = useState(null)
   const [products, setProducts] = useState([])
+  const [categories, setCategories] = useState([])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -563,29 +572,39 @@ export function MallShopPage() {
       setProducts(
         MALL_ITEMS.filter((item) => item.mallId === fallback.id || item.storeId === fallback.id)
       )
+      setCategories(MALL_SHOP_CATEGORIES)
       setLoading(false)
-      return
+      return undefined
     }
 
     let cancelled = false
-    Promise.all([getMall(id), listMallItems(id)])
-      .then(([found, rows]) => {
+    setLoading(true)
+    setCategories([])
+    setProducts([])
+
+    getMall(id)
+      .then((found) => {
         if (cancelled) return
-        setMall(found)
-        setProducts(rows)
+        setMall(found && found.active !== false ? found : null)
       })
       .catch(() => {
-        if (!cancelled) {
-          setMall(null)
-          setProducts([])
-        }
+        if (!cancelled) setMall(null)
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
       })
 
+    const unsubItems = subscribeMallItems(id, (rows) => {
+      if (!cancelled) setProducts(rows)
+    })
+    const unsubCategories = subscribeMenuCategories(id, (rows) => {
+      if (!cancelled) setCategories(rows)
+    })
+
     return () => {
       cancelled = true
+      unsubItems()
+      unsubCategories()
     }
   }, [id, isFirebaseConfigured])
 
@@ -598,51 +617,33 @@ export function MallShopPage() {
   }
 
   return (
-
     <PlaceDetailPage
-
       place={mall}
-
       backTo="/app/malls"
-
       backLabel="← رجوع للمولات"
-
-      allCategories={MALL_SHOP_CATEGORIES}
-
+      allCategories={categories}
       items={products.map((p) => ({ ...p, mallId: p.mallId || mall.id }))}
-
       placeKey="mallId"
-
+      emptyCategoriesText="لا توجد أقسام في قائمة هذا المول بعد"
       onAddToCart={(item) =>
-
         addToCart({
-
           ...item,
-
           restaurantId: mall.id,
-
           restaurantName: mall.name,
-
         })
-
       }
-
     />
-
   )
-
 }
 
 
 
 export function StoreShopPage() {
-
   const { id } = useParams()
-
   const { addToCart, isFirebaseConfigured } = useAuth()
-
   const [store, setStore] = useState(null)
   const [products, setProducts] = useState([])
+  const [categories, setCategories] = useState([])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -650,29 +651,39 @@ export function StoreShopPage() {
       const fallback = STORES.find((m) => m.id === id) || STORES[0]
       setStore(fallback)
       setProducts(STORE_ITEMS.filter((item) => item.storeId === fallback.id))
+      setCategories(STORE_SHOP_CATEGORIES)
       setLoading(false)
-      return
+      return undefined
     }
 
     let cancelled = false
-    Promise.all([getStore(id), listStoreItems(id)])
-      .then(([found, rows]) => {
+    setLoading(true)
+    setCategories([])
+    setProducts([])
+
+    getStore(id)
+      .then((found) => {
         if (cancelled) return
-        setStore(found)
-        setProducts(rows)
+        setStore(found && found.active !== false ? found : null)
       })
       .catch(() => {
-        if (!cancelled) {
-          setStore(null)
-          setProducts([])
-        }
+        if (!cancelled) setStore(null)
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
       })
 
+    const unsubItems = subscribeStoreItems(id, (rows) => {
+      if (!cancelled) setProducts(rows)
+    })
+    const unsubCategories = subscribeMenuCategories(id, (rows) => {
+      if (!cancelled) setCategories(rows)
+    })
+
     return () => {
       cancelled = true
+      unsubItems()
+      unsubCategories()
     }
   }, [id, isFirebaseConfigured])
 
@@ -685,39 +696,23 @@ export function StoreShopPage() {
   }
 
   return (
-
     <PlaceDetailPage
-
       place={store}
-
       backTo="/app/stores"
-
       backLabel="← رجوع للمتاجر"
-
-      allCategories={STORE_SHOP_CATEGORIES}
-
-      items={products}
-
+      allCategories={categories}
+      items={products.map((p) => ({ ...p, storeId: p.storeId || store.id }))}
       placeKey="storeId"
-
+      emptyCategoriesText="لا توجد أقسام في قائمة هذا المتجر بعد"
       onAddToCart={(item) =>
-
         addToCart({
-
           ...item,
-
           restaurantId: store.id,
-
           restaurantName: store.name,
-
         })
-
       }
-
     />
-
   )
-
 }
 
 

@@ -818,6 +818,8 @@ export const MALL_ITEMS = [
 export const ROLES = {
   customer: { label: 'عميل', path: '/app' },
   restaurant: { label: 'مطعم', path: '/restaurant' },
+  mall: { label: 'مول', path: '/restaurant' },
+  store: { label: 'متجر', path: '/restaurant' },
   delivery: { label: 'دليفري', path: '/delivery' },
   admin: { label: 'مدير', path: '/admin' },
 }

@@ -75,13 +75,14 @@ async function catalogItem(db, placeType, placeId, itemId) {
   if (!itemId) return null
   if (placeType === 'mall') {
     const snap = await getDoc(doc(db, 'mallItems', itemId))
-    if (!snap.exists() || snap.data().mallId !== placeId) return null
-    return { id: snap.id, ...snap.data() }
-  }
-  if (placeType === 'store') {
+    if (snap.exists() && snap.data().mallId === placeId) {
+      return { id: snap.id, ...snap.data() }
+    }
+  } else if (placeType === 'store') {
     const snap = await getDoc(doc(db, 'storeItems', itemId))
-    if (!snap.exists() || snap.data().storeId !== placeId) return null
-    return { id: snap.id, ...snap.data() }
+    if (snap.exists() && snap.data().storeId === placeId) {
+      return { id: snap.id, ...snap.data() }
+    }
   }
   const snap = await getDoc(doc(db, 'menuItems', itemId))
   if (!snap.exists() || snap.data().restaurantId !== placeId) return null
@@ -220,40 +221,55 @@ function orderCreatedMs(order) {
   return Number.isNaN(parsed) ? 0 : parsed
 }
 
-/** إحصائيات طلبات كل مطعم خلال مدة معيّنة (للمدير فقط — بدون تفاصيل الطلبات) */
-export async function getRestaurantOrderStats({ days = 7 } = {}) {
-  const db = requireDb()
-  const [restaurantsSnap, ordersSnap] = await Promise.all([
-    getDocs(collection(db, 'restaurants')),
-    getDocs(collection(db, 'orders')),
-  ])
-
-  const since = Date.now() - Number(days) * 24 * 60 * 60 * 1000
-  const byRestaurant = {}
-
-  ordersSnap.docs.forEach((d) => {
-    const data = d.data()
-    if (orderCreatedMs(data) < since) return
-    const rid = data.restaurantId || 'unknown'
-    if (!byRestaurant[rid]) {
-      byRestaurant[rid] = { orderCount: 0, revenue: 0 }
-    }
-    byRestaurant[rid].orderCount += 1
-    byRestaurant[rid].revenue += Number(data.total) || 0
-  })
-
-  return restaurantsSnap.docs
+function mapPlaceStats(snap, byPlace, fallbackName) {
+  return snap.docs
     .map((d) => {
       const data = d.data()
-      const stats = byRestaurant[d.id] || { orderCount: 0, revenue: 0 }
+      const stats = byPlace[d.id] || { orderCount: 0, revenue: 0 }
       return {
         id: d.id,
-        name: data.name || 'مطعم',
+        name: data.name || fallbackName,
         orderCount: stats.orderCount,
         revenue: stats.revenue,
       }
     })
     .sort((a, b) => b.orderCount - a.orderCount)
+}
+
+/** إحصائيات طلبات المطاعم والمولات والمتاجر خلال مدة معيّنة (للمدير فقط) */
+export async function getPlaceOrderStats({ days = 7 } = {}) {
+  const db = requireDb()
+  const [restaurantsSnap, mallsSnap, storesSnap, ordersSnap] = await Promise.all([
+    getDocs(collection(db, 'restaurants')),
+    getDocs(collection(db, 'malls')),
+    getDocs(collection(db, 'stores')),
+    getDocs(collection(db, 'orders')),
+  ])
+
+  const since = Date.now() - Number(days) * 24 * 60 * 60 * 1000
+  const byPlace = {}
+
+  ordersSnap.docs.forEach((d) => {
+    const data = d.data()
+    if (orderCreatedMs(data) < since) return
+    const rid = data.restaurantId || 'unknown'
+    if (!byPlace[rid]) {
+      byPlace[rid] = { orderCount: 0, revenue: 0 }
+    }
+    byPlace[rid].orderCount += 1
+    byPlace[rid].revenue += Number(data.total) || 0
+  })
+
+  return {
+    restaurants: mapPlaceStats(restaurantsSnap, byPlace, 'مطعم'),
+    malls: mapPlaceStats(mallsSnap, byPlace, 'مول'),
+    stores: mapPlaceStats(storesSnap, byPlace, 'متجر'),
+  }
+}
+
+export async function getRestaurantOrderStats({ days = 7 } = {}) {
+  const all = await getPlaceOrderStats({ days })
+  return all.restaurants
 }
 
 export async function listCustomerOrders(customerId) {

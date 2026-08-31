@@ -6,67 +6,37 @@ service firebase.storage {
       return request.auth != null;
     }
 
-    function isBootstrapAdmin() {
-      return signedIn() && (
-        request.auth.uid == 'jJj6guIVEGWOu5P1yl3gedZv67v1'
-        || request.auth.token.email == 'superadmin@gmail.com'
-        || request.auth.token.email == 'ywsf46191@gmail.com'
-      );
-    }
-
-    function userPath() {
-      return /databases/(default)/documents/users/$(request.auth.uid);
-    }
-
-    function isAdmin() {
-      return isBootstrapAdmin()
-        || (
-          signedIn()
-          && firestore.exists(userPath())
-          && firestore.get(userPath()).data.role == 'admin'
-        );
-    }
-
-    function ownsRestaurant(restaurantId) {
-      return signedIn()
-        && firestore.exists(/databases/(default)/documents/restaurants/$(restaurantId))
-        && (
-          firestore.get(/databases/(default)/documents/restaurants/$(restaurantId)).data.ownerId == request.auth.uid
-          || (
-            firestore.get(/databases/(default)/documents/restaurants/$(restaurantId)).data.get('ownerId', '') == ''
-            && firestore.exists(userPath())
-            && firestore.get(userPath()).data.get('restaurantId', '') == restaurantId
-          )
-        );
-    }
-
     function validImage() {
       return request.resource.size < 5 * 1024 * 1024
-        && request.resource.contentType.matches('image/.*');
+        && (
+          request.resource.contentType.matches('image/.*')
+          || request.resource.contentType == 'application/octet-stream'
+          || request.resource.contentType.size() < 1
+        );
     }
 
-    match /menu/{restaurantId}/{fileName} {
+    match /menu/{placeId}/{fileName} {
       allow read: if true;
-      allow write: if validImage() && (isAdmin() || ownsRestaurant(restaurantId));
+      allow write: if signedIn() && validImage();
     }
 
-    match /restaurants/{restaurantId}/{fileName} {
+    match /restaurants/{placeId}/{fileName} {
       allow read: if true;
-      allow write: if validImage() && (isAdmin() || ownsRestaurant(restaurantId));
+      allow write: if signedIn() && validImage();
     }
 
-    match /stores/{storeId}/{fileName} {
+    match /stores/{placeId}/{fileName} {
       allow read: if true;
-      allow write: if validImage() && isAdmin();
+      allow write: if signedIn() && validImage();
     }
 
-    match /malls/{mallId}/{fileName} {
+    match /malls/{placeId}/{fileName} {
       allow read: if true;
-      allow write: if validImage() && isAdmin();
+      allow write: if signedIn() && validImage();
     }
 
     match /receipts/{customerId}/{fileName} {
-      allow read: if signedIn() && (request.auth.uid == customerId || isAdmin());
+      allow read: if signedIn() && request.auth.uid == customerId;
       allow write: if signedIn()
         && request.auth.uid == customerId
         && validImage();
